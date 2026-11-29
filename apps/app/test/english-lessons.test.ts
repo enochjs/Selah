@@ -3,8 +3,10 @@ import {
   beijingLessonDate,
   lessonCheckpoint,
   lessonFullscreenOrientation,
+  lessonNavigation,
   resumeLessonAt,
   selectAvailableLessons,
+  validLessonSegments,
 } from "../src/domain/english-lessons";
 
 it("uses the video dimensions to select the fullscreen orientation", () => {
@@ -50,4 +52,42 @@ it("keeps a completed lesson completed when a learner repeats a section", () => 
   expect(replay.completed).toBe(true);
   expect(resumeLessonAt(finished, "original", 245)).toBe(0);
   expect(resumeLessonAt(replay, "original", 245)).toBe(49);
+});
+
+const chapters = [0, 49, 85, 122].map((start) => ({ start }));
+const segments = [0, 49, 54, 62.8, 71.96, 85, 122, 129];
+const guidedLesson = { chapters, segments, duration: 180 };
+
+it("repeats the current practice but skips to the next chapter", () => {
+  expect(lessonNavigation(guidedLesson, 60)).toEqual({
+    chapterIndex: 1,
+    repeatStart: 54,
+    nextStart: 85,
+  });
+  expect(lessonNavigation(guidedLesson, 122)).toEqual({
+    chapterIndex: 3,
+    repeatStart: 122,
+    nextStart: null,
+  });
+  expect(lessonNavigation(guidedLesson, 180).repeatStart).toBe(129);
+});
+
+it("uses the chapter start when a legacy lesson has no segments", () => {
+  expect(lessonNavigation({ chapters }, 60)).toEqual({
+    chapterIndex: 1,
+    repeatStart: 49,
+    nextStart: 85,
+  });
+});
+
+it("rejects segment timelines that miss chapters or exceed the video", () => {
+  expect(validLessonSegments(segments, chapters, 180)).toBe(true);
+  for (const starts of [
+    [0, 54, 85, 122],
+    [0, 49, 85, 122, 180],
+    [0, 49, 85, 85, 122],
+    [0, 49, 85, 122, NaN],
+  ]) {
+    expect(validLessonSegments(starts, chapters, 180)).toBe(false);
+  }
 });

@@ -1,3 +1,5 @@
+import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -9,6 +11,29 @@ SCRIPT = Path(__file__).resolve().parents[1] / "import_english_lessons.py"
 
 
 class EnglishLessonsImportTest(unittest.TestCase):
+    def test_segment_timeline_is_bound_to_the_video_and_covers_chapters(self):
+        spec = importlib.util.spec_from_file_location("import_english_lessons", SCRIPT)
+        importer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(importer)
+        with tempfile.TemporaryDirectory() as directory:
+            markdown = Path(directory) / "2026-11-22-lost-keys.md"
+            sidecar = markdown.with_suffix(".segments.json")
+            digest = "a" * 64
+            lesson = {
+                "sha256": digest,
+                "duration": 50,
+                "chapters": [{"start": start} for start in (0, 12, 24, 36)],
+            }
+            starts = [0, 12, 13.8, 24, 36]
+            self.assertIsNone(importer.read_segments(markdown, lesson))
+            sidecar.write_text(json.dumps({"sha256": digest, "starts": starts}), encoding="utf-8")
+            self.assertEqual(importer.read_segments(markdown, lesson), starts)
+            with self.assertRaisesRegex(ValueError, "video SHA-256"):
+                importer.read_segments(markdown, {**lesson, "sha256": "b" * 64})
+            sidecar.write_text(json.dumps({"sha256": digest, "starts": [0, 12, 36]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "covering all four chapters"):
+                importer.read_segments(markdown, lesson)
+
     def test_rejects_missing_referenced_video_without_replacing_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

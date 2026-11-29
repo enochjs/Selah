@@ -133,6 +133,24 @@ def file_digest(file):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def read_segments(markdown, lesson):
+    sidecar = markdown.with_suffix(".segments.json")
+    if not sidecar.exists():
+        return None
+    data = json.loads(sidecar.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("sha256") != lesson["sha256"]:
+        raise ValueError("segment timeline does not match the video SHA-256")
+    starts = data.get("starts")
+    if (
+        not isinstance(starts, list) or not starts or starts[0] != 0
+        or not all(type(start) in (int, float) and 0 <= start < lesson["duration"] for start in starts)
+        or any(a >= b for a, b in zip(starts, starts[1:]))
+        or any(chapter["start"] not in starts for chapter in lesson["chapters"])
+    ):
+        raise ValueError("expected increasing segment starts covering all four chapters")
+    return starts
+
+
 def publish(source, media_root):
     markdown_files = sorted(source.glob("*.md"))
     if not markdown_files:
@@ -152,6 +170,9 @@ def publish(source, media_root):
                     raise ValueError("chapter jumps outside the video")
                 validate_decoding(staged, duration)
                 lesson.update(duration=round(duration, 3), sha256=file_digest(staged))
+                segments = read_segments(markdown, lesson)
+                if segments is not None:
+                    lesson["segments"] = segments
                 incoming.append((lesson, staged))
             except (ValueError, KeyError, subprocess.SubprocessError) as error:
                 raise ValueError(f"{markdown.name}: {error}") from error

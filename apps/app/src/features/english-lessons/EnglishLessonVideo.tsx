@@ -20,6 +20,7 @@ import {
 } from "lucide-react-native";
 import {
   lessonFullscreenOrientation,
+  lessonNavigation,
   lessonTime,
   resumeLessonAt,
   type EnglishLesson,
@@ -30,6 +31,7 @@ import { useTheme } from "../../shared/theme-context";
 import { Button, Txt } from "../../shared/ui";
 import { useEnglishProgress } from "../../state/english-lesson-progress";
 import { useAudio } from "../audio/AudioProvider";
+import { EnglishPracticeTransport } from "./EnglishPracticeTransport";
 
 const chapters = [
   { icon: Headphones, zh: "无字幕原声", en: "Listen without subtitles" },
@@ -73,18 +75,25 @@ export function EnglishLessonVideo({
   const restoreTime = useRef(true);
   const focus = useRef(false);
   const iosFullscreenLandscape = useRef(false);
-  const [hasStarted, setHasStarted] = useState(false);
-  const [activeChapter, setActiveChapter] = useState(() =>
-    lesson.chapters.findLastIndex(({ start }) => start <= initialTime),
+  const webViewPosition = useRef<{ time: number; playing: boolean } | null>(
+    null,
   );
+  const [hasStarted, setHasStarted] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [time, setTime] = useState(initialTime);
+  const navigation = lessonNavigation(lesson, time);
+  const guided = Boolean(lesson.segments?.length);
 
   const player = useVideoPlayer(uri, (instance) => {
-    instance.timeUpdateEventInterval = 0.5;
+    instance.timeUpdateEventInterval = guided ? 0.2 : 0.5;
     instance.audioMixingMode = "doNotMix";
     instance.staysActiveInBackground = false;
   });
   const { status } = useEvent(player, "statusChange", {
     status: player.status,
+  });
+  const { isPlaying } = useEvent(player, "playingChange", {
+    isPlaying: player.playing,
   });
   const source = useEvent(player, "sourceLoad");
   const fullscreenOrientation = lessonFullscreenOrientation(
@@ -123,6 +132,7 @@ export function EnglishLessonVideo({
         focus.current = false;
         restorePortrait();
         player.pause();
+        setExpanded(false);
         setHasStarted(false);
         save();
         subscription.remove();
@@ -145,148 +155,212 @@ export function EnglishLessonVideo({
   });
 
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
-    if (!focus.current || restoreTime.current || !Number.isFinite(currentTime))
+    if (
+      !focus.current ||
+      restoreTime.current ||
+      webViewPosition.current ||
+      !Number.isFinite(currentTime)
+    )
       return;
     lastTime.current = currentTime;
-    setActiveChapter(
-      lesson.chapters.findLastIndex(({ start }) => start <= currentTime),
-    );
+    setTime(currentTime);
     if (Math.abs(currentTime - lastSaved.current) >= 5) save();
   });
 
   useEventListener(player, "playToEnd", () => {
     if (!focus.current) return;
     lastTime.current = lesson.duration;
+    setTime(lesson.duration);
     save(true);
   });
 
+  const moveTo = (start: number) => {
+    seekVideo(player, start);
+    lastTime.current = start;
+    setTime(start);
+    save();
+  };
+
+  const play = () => {
+    if (lastTime.current >= duration) moveTo(0);
+    pauseForVideo();
+    player.play();
+  };
+
+  const toggleExpanded = () => {
+    if (Platform.OS === "web") {
+      // Expo's web player stores its position on the attached video element.
+      webViewPosition.current ??= {
+        time: player.currentTime,
+        playing: player.playing,
+      };
+      player.pause();
+    }
+    setExpanded((open) => !open);
+  };
+
   const loading = status === "idle" || status === "loading";
   const ready = status === "readyToPlay";
-  const showStart = Platform.OS === "android" && ready && !hasStarted;
+  const showStart =
+    !guided && Platform.OS === "android" && ready && !hasStarted;
   const wide = width >= 690 && fontScale < 1.35;
   const compactLandscape = width > height && height < 520;
   const videoWidth = compactLandscape
     ? (Math.max(168, height - 152) * 16) / 9
     : undefined;
 
+  const video = (
+    <View
+      style={{
+        width: "100%",
+        maxWidth: guided ? undefined : videoWidth,
+        alignSelf: "center",
+        aspectRatio: 16 / 9,
+        borderRadius: guided ? undefined : 16,
+        overflow: "hidden",
+        backgroundColor: "#0C1720",
+      }}
+    >
+      <VideoView
+        player={player}
+        style={{ width: "100%", height: "100%" }}
+        nativeControls={
+          !guided && !showStart && (ready || (hasStarted && loading))
+        }
+        fullscreenOptions={{
+          enable: !guided,
+          orientation: fullscreenOrientation,
+        }}
+        onFirstFrameRender={() => {
+          const position = webViewPosition.current;
+          if (!position) return;
+          webViewPosition.current = null;
+          moveTo(position.time);
+          if (position.playing && focus.current) play();
+        }}
+        onFullscreenEnter={() => {
+          // Android's fullscreen Activity controls its own orientation.
+          if (
+            Platform.OS === "ios" &&
+            focus.current &&
+            fullscreenOrientation === "landscape"
+          ) {
+            iosFullscreenLandscape.current = true;
+            lockVideoOrientation(OrientationLock.LANDSCAPE);
+          }
+        }}
+        onFullscreenExit={restorePortrait}
+        playsInline
+        contentFit="contain"
+        surfaceType="textureView"
+      />
+      {showStart && (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: "absolute",
+            inset: 0,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bi("播放课程", "Play lesson")}
+            onPress={play}
+            style={({ pressed }) => ({
+              width: 60,
+              height: 60,
+              borderRadius: 30,
+              borderWidth: 1,
+              borderColor: c.scriptureDivider,
+              backgroundColor: c.mediaOverlay,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <Play
+              size={24}
+              color={c.onScripture}
+              fill={c.onScripture}
+              style={{ marginLeft: 2 }}
+              aria-hidden
+            />
+          </Pressable>
+        </View>
+      )}
+      {loading && !hasStarted && (
+        <ActivityIndicator
+          accessibilityLabel={bi("正在加载视频", "Loading video")}
+          color="#FFFFFF"
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+          }}
+        />
+      )}
+      {status === "error" && (
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            right: 0,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 10,
+            padding: 12,
+          }}
+        >
+          <Txt style={{ color: "#FFFFFF" }}>
+            {bi("暂时无法播放视频。", "Could not load the video.")}
+          </Txt>
+          <Button
+            secondary
+            onPress={() => {
+              restoreTime.current = true;
+              void player.replaceAsync(uri).catch(() => {});
+            }}
+          >
+            {bi("重试", "Retry")}
+          </Button>
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <View style={{ gap: 16 }}>
-      <View
-        style={{
-          width: "100%",
-          maxWidth: videoWidth,
-          alignSelf: "center",
-          aspectRatio: 16 / 9,
-          borderRadius: 16,
-          overflow: "hidden",
-          backgroundColor: "#0C1720",
-        }}
-      >
-        <VideoView
-          player={player}
-          style={{ width: "100%", height: "100%" }}
-          nativeControls={!showStart && (ready || (hasStarted && loading))}
-          fullscreenOptions={{
-            enable: true,
-            orientation: fullscreenOrientation,
+      {guided ? (
+        <EnglishPracticeTransport
+          time={Math.min(time, duration)}
+          duration={duration}
+          ready={ready}
+          playing={isPlaying}
+          expanded={expanded}
+          canAdvance={navigation.nextStart !== null}
+          onTogglePlayback={() => (player.playing ? player.pause() : play())}
+          onRepeat={() => {
+            moveTo(lessonNavigation(lesson, player.currentTime).repeatStart);
+            play();
           }}
-          onFullscreenEnter={() => {
-            // Android's fullscreen Activity controls its own orientation.
-            if (
-              Platform.OS === "ios" &&
-              focus.current &&
-              fullscreenOrientation === "landscape"
-            ) {
-              iosFullscreenLandscape.current = true;
-              lockVideoOrientation(OrientationLock.LANDSCAPE);
-            }
+          onNext={() => {
+            const next = lessonNavigation(lesson, player.currentTime).nextStart;
+            if (next !== null) moveTo(next);
           }}
-          onFullscreenExit={restorePortrait}
-          playsInline
-          contentFit="contain"
-          surfaceType="textureView"
-        />
-        {showStart && (
-          <View
-            pointerEvents="box-none"
-            style={{
-              position: "absolute",
-              inset: 0,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bi("播放课程", "Play lesson")}
-              onPress={() => {
-                pauseForVideo();
-                player.play();
-              }}
-              style={({ pressed }) => ({
-                width: 60,
-                height: 60,
-                borderRadius: 30,
-                borderWidth: 1,
-                borderColor: c.scriptureDivider,
-                backgroundColor: c.mediaOverlay,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: pressed ? 0.75 : 1,
-              })}
-            >
-              <Play
-                size={24}
-                color={c.onScripture}
-                fill={c.onScripture}
-                style={{ marginLeft: 2 }}
-                aria-hidden
-              />
-            </Pressable>
-          </View>
-        )}
-        {loading && !hasStarted && (
-          <ActivityIndicator
-            accessibilityLabel={bi("正在加载视频", "Loading video")}
-            color="#FFFFFF"
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              right: 0,
-            }}
-          />
-        )}
-        {status === "error" && (
-          <View
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              right: 0,
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              padding: 12,
-            }}
-          >
-            <Txt style={{ color: "#FFFFFF" }}>
-              {bi("暂时无法播放视频。", "Could not load the video.")}
-            </Txt>
-            <Button
-              secondary
-              onPress={() => {
-                restoreTime.current = true;
-                void player.replaceAsync(uri).catch(() => {});
-              }}
-            >
-              {bi("重试", "Retry")}
-            </Button>
-          </View>
-        )}
-      </View>
+          onSeek={moveTo}
+          onToggleExpanded={toggleExpanded}
+        >
+          {video}
+        </EnglishPracticeTransport>
+      ) : (
+        video
+      )}
       <View
         style={{
           flexDirection: "row",
@@ -306,7 +380,7 @@ export function EnglishLessonVideo({
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {lesson.chapters.map(({ start }, index) => {
           const { icon: Icon, zh, en } = chapters[index];
-          const active = index === activeChapter;
+          const active = index === navigation.chapterIndex;
           const title = bi(zh, en);
           return (
             <Pressable
@@ -316,12 +390,7 @@ export function EnglishLessonVideo({
               accessibilityState={{ selected: active, disabled: !ready }}
               aria-pressed={active}
               disabled={!ready}
-              onPress={() => {
-                seekVideo(player, start);
-                lastTime.current = start;
-                setActiveChapter(index);
-                save();
-              }}
+              onPress={() => moveTo(start)}
               style={({ hovered, pressed }) => ({
                 width: wide ? "49%" : "100%",
                 minHeight: 48,

@@ -1,5 +1,8 @@
 import { resourceUrl } from "../config/resources";
-import type { EnglishLesson } from "../domain/english-lessons";
+import {
+  validLessonSegments,
+  type EnglishLesson,
+} from "../domain/english-lessons";
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -75,7 +78,12 @@ export async function fetchEnglishLessons(): Promise<EnglishLesson[]> {
     ) {
       throw new Error("Invalid course catalog");
     }
-    return payload.lessons.filter(isLesson);
+    return payload.lessons.filter(isLesson).map((lesson) => {
+      const { segments, ...legacy } = lesson;
+      return validLessonSegments(segments, lesson.chapters, lesson.duration)
+        ? lesson
+        : legacy;
+    });
   } finally {
     clearTimeout(timeout);
   }

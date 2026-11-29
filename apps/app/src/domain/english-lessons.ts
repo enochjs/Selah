@@ -6,9 +6,49 @@ export interface EnglishLesson {
   duration: number;
   sha256: string;
   chapters: { start: number; prompt: string }[];
+  segments?: number[];
   phrases: { text: string; purpose: string }[];
   practice: string;
   source: { credit: string; url: string; excerpt: string };
+}
+
+type ChapterStart = { start: number };
+
+export function validLessonSegments(
+  starts: unknown,
+  chapters: readonly ChapterStart[],
+  duration: number,
+): starts is number[] {
+  return (
+    Array.isArray(starts) &&
+    starts[0] === 0 &&
+    starts.every(
+      (start: unknown, index) =>
+        typeof start === "number" &&
+        Number.isFinite(start) &&
+        start < duration &&
+        (index === 0 || start > starts[index - 1]),
+    ) &&
+    chapters.every(({ start }) => starts.includes(start))
+  );
+}
+
+export function lessonNavigation(
+  lesson: { chapters: readonly ChapterStart[]; segments?: readonly number[] },
+  time: number,
+) {
+  const chapterIndex = Math.max(
+    0,
+    lesson.chapters.findLastIndex(({ start }) => start <= time),
+  );
+  return {
+    chapterIndex,
+    repeatStart:
+      lesson.segments?.findLast((start) => start <= time) ??
+      lesson.chapters[chapterIndex]?.start ??
+      0,
+    nextStart: lesson.chapters[chapterIndex + 1]?.start ?? null,
+  };
 }
 
 export interface LessonProgress {
