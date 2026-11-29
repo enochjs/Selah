@@ -64,6 +64,7 @@ export function SpellingPractice({
           `独立拼对 ${independent} / ${total}`,
           `Independent ${independent} / ${total}`,
         )}
+        progressRatio={total > 0 ? independent / total : 0}
         close={close}
       />
       <ScrollView

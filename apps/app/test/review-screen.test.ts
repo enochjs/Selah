@@ -144,3 +144,35 @@ it("shows initial exposures, then tests recall, then offers all or only missed s
   expect(state().pendingSpellingIds).toHaveLength(1);
   expect(render()).toContain("重练拼写 · 1 词");
 });
+
+it("reveals on card tap, orders ratings monotonically, and undoes the last rating", () => {
+  markDue();
+  choose("复习到期词");
+  const firstId = wordAt()!;
+  const beforeWord = state().words.find((w) => w.id === firstId)!;
+  choose("点击卡片揭晓释义");
+  const revealed = render();
+  expect(revealed).toContain("收藏的释义");
+  expect(revealed.indexOf("忘记了")).toBeLessThan(revealed.indexOf("勉强想起"));
+  expect(revealed.indexOf("勉强想起")).toBeLessThan(revealed.indexOf("记得"));
+  expect(revealed.indexOf("记得")).toBeLessThan(revealed.indexOf("很轻松"));
+
+  choose("很轻松");
+  expect(wordAt()).not.toBe(firstId);
+  expect(state().reviews).toHaveLength(1);
+
+  choose("撤销上一词");
+  expect(wordAt()).toBe(firstId);
+  expect(state().reviews).toHaveLength(0);
+  expect(state().words.find((w) => w.id === firstId)).toEqual(beforeWord);
+  expect(render()).toContain("收藏的释义");
+
+  // Rate both words to reach recap, then undo the final rating from recap.
+  choose("记得");
+  choose("揭晓释义");
+  choose("忘记了");
+  expect(render()).toContain("本轮回忆完成");
+  choose("撤销上一词");
+  expect(render()).toContain("复习到期词");
+  expect(state().reviews).toHaveLength(1);
+});

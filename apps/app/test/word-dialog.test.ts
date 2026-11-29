@@ -37,6 +37,8 @@ vi.mock("lucide-react-native", () => ({
   ChevronUp: () => null,
   Info: () => null,
   PencilLine: () => null,
+  Headphones: () => null,
+  Trash2: () => null,
 }));
 vi.mock("../src/shared/theme", () => ({
   typeScale: { caption: 12, label: 13, body: 14 },

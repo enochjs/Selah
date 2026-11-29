@@ -217,6 +217,7 @@ vi.mock("lucide-react-native", () => ({
   Repeat1: () => React.createElement("span", { "data-icon": "repeat-one" }),
   ListVideo: () => React.createElement("span", { "data-icon": "list-play" }),
   Repeat: () => React.createElement("span", { "data-icon": "repeat" }),
+  ArrowLeft: () => null,
   ArrowLeftRight: () => null,
   Bookmark: () => null,
   Type: () => null,

@@ -7,7 +7,10 @@ import {
   PencilLine,
   ChevronDown,
   ChevronUp,
+  Headphones,
+  Trash2,
 } from "lucide-react-native";
+import type { VocabularyWord } from "../../domain/models";
 import { vocabularyTranslation } from "../../data/vocabulary-context";
 import { useWordLookup } from "./useWordLookup";
 import { WordDefinition } from "./WordDefinition";
@@ -32,12 +35,16 @@ export function WordDialog({
   onClose,
   onBack,
   onSaved,
+  onListenContext,
+  onRemove,
   showMemory = false,
 }: {
   selection: WordSelection | null;
   onClose: () => void;
   onBack?: () => void;
   onSaved?: () => void;
+  onListenContext?: (word: VocabularyWord) => void;
+  onRemove?: (word: VocabularyWord) => void;
   showMemory?: boolean;
 }) {
   return selection ? (
@@ -51,6 +58,8 @@ export function WordDialog({
       onClose={onClose}
       onBack={onBack}
       onSaved={onSaved}
+      onListenContext={onListenContext}
+      onRemove={onRemove}
       showMemory={showMemory}
     />
   ) : null;
@@ -60,12 +69,16 @@ function WordDialogContent({
   onClose,
   onBack,
   onSaved,
+  onListenContext,
+  onRemove,
   showMemory,
 }: {
   selection: WordSelection;
   onClose: () => void;
   onBack?: () => void;
   onSaved?: () => void;
+  onListenContext?: (word: VocabularyWord) => void;
+  onRemove?: (word: VocabularyWord) => void;
   showMemory: boolean;
 }) {
   const { colors: c } = useTheme();
@@ -75,6 +88,7 @@ function WordDialogContent({
   const [visible, setVisible] = useState(true);
   const [confirmClose, setConfirmClose] = useState(false);
   const exitToInput = useRef(false);
+  const removeRequested = useRef<VocabularyWord | null>(null);
   function requestClose(back = false) {
     exitToInput.current = back;
     if (noteChanged) setConfirmClose(true);
@@ -134,7 +148,10 @@ function WordDialogContent({
       visible={visible}
       onClose={() => requestClose()}
       onDismiss={() => {
-        if (exitToInput.current && onBack) onBack();
+        const target = removeRequested.current;
+        removeRequested.current = null;
+        if (target && onRemove) onRemove(target);
+        else if (exitToInput.current && onBack) onBack();
         else onClose();
       }}
       title={normalized}
@@ -286,11 +303,56 @@ function WordDialogContent({
             gap: 8,
           }}
         >
-          <Txt
-            style={{ color: c.primary, fontFamily: fonts.medium, fontSize: 13 }}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
           >
-            {selection.reference}
-          </Txt>
+            <Txt
+              style={{
+                color: c.primary,
+                fontFamily: fonts.medium,
+                fontSize: 13,
+                flexShrink: 1,
+              }}
+            >
+              {selection.reference}
+            </Txt>
+            {existing && onListenContext && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={bi(
+                  `聆听 ${existing.word} 所在经句`,
+                  `Listen to the passage for ${existing.word}`,
+                )}
+                onPress={() => onListenContext(existing)}
+                style={({ hovered, pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  minHeight: 44,
+                  paddingHorizontal: 10,
+                  borderRadius: 10,
+                  backgroundColor: hovered ? c.surfaceMuted : c.primarySoft,
+                  opacity: pressed ? 0.65 : 1,
+                })}
+              >
+                <Headphones size={14} color={c.primary} strokeWidth={1.8} />
+                <Txt
+                  style={{
+                    color: c.primary,
+                    fontSize: 12,
+                    fontFamily: fonts.medium,
+                  }}
+                >
+                  {bi("听原句", "Hear verse")}
+                </Txt>
+              </Pressable>
+            )}
+          </View>
           <Txt
             numberOfLines={!longContext || contextOpen ? undefined : 2}
             style={{
@@ -394,6 +456,49 @@ function WordDialogContent({
       <View style={{ marginTop: 12 }}>
         <WordSources entry={entry} />
       </View>
+      {existing && onRemove && (
+        <View
+          style={{
+            marginTop: 16,
+            paddingTop: 12,
+            borderTopWidth: 1,
+            borderColor: c.border,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bi(
+              `移除 ${existing.word}`,
+              `Remove ${existing.word}`,
+            )}
+            onPress={() => {
+              removeRequested.current = existing;
+              setVisible(false);
+            }}
+            style={({ hovered, pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 7,
+              minHeight: 44,
+              borderRadius: 10,
+              backgroundColor: hovered ? c.dangerSoft : "transparent",
+              opacity: pressed ? 0.65 : 1,
+            })}
+          >
+            <Trash2 size={15} color={c.danger} strokeWidth={1.7} />
+            <Txt
+              style={{
+                color: c.danger,
+                fontSize: 13,
+                fontFamily: fonts.medium,
+              }}
+            >
+              {bi("从生词本移除", "Remove from vocabulary")}
+            </Txt>
+          </Pressable>
+        </View>
+      )}
     </Dialog>
   );
 }

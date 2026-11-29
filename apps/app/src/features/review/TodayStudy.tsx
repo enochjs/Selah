@@ -21,7 +21,7 @@ import { formatStudyDate } from "../vocabulary/study-date";
 import { useI18n } from "../../shared/i18n";
 import { useTheme } from "../../shared/theme-context";
 import { fonts } from "../../shared/theme";
-import { Button, Dialog, IconButton, Panel, Txt } from "../../shared/ui";
+import { Button, Dialog, Panel, Txt } from "../../shared/ui";
 import { WordDialog, type WordSelection } from "../vocabulary/WordDialog";
 
 export function TodayStudy({
@@ -92,26 +92,43 @@ export function TodayStudy({
       <View
         style={{ width: "100%", maxWidth: 620, alignSelf: "center", gap: 16 }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Txt
-              accessibilityRole="header"
-              style={{ fontFamily: fonts.medium, fontSize: 27 }}
-            >
-              {bi("今日记忆", "Today’s vocabulary")}
-            </Txt>
-            <Txt style={{ color: c.textMuted, fontSize: 13 }}>
-              {formatStudyDate(now, locale, "day")}
-            </Txt>
-          </View>
-          <IconButton
-            icon={Settings2}
-            label={bi("设置每日计划", "Set daily plan")}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <Txt
+            accessibilityRole="header"
+            style={{ fontFamily: fonts.medium, fontSize: 16, color: c.text }}
+          >
+            {formatStudyDate(now, locale, "day")}
+          </Txt>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bi("设置每日计划", "Set daily plan")}
             onPress={() => {
               setGoalDraft(useAppStore.getState().dailyGoal);
               setGoalOpen(true);
             }}
-          />
+            style={({ hovered, pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              minHeight: 44,
+              paddingHorizontal: 12,
+              borderRadius: 10,
+              backgroundColor: hovered ? c.primarySoft : c.surfaceMuted,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Settings2 size={14} color={c.primary} strokeWidth={1.8} />
+            <Txt style={{ color: c.primaryStrong, fontSize: 13 }}>
+              {bi(`每日 ${goal} 新词`, `${goal} new / day`)}
+            </Txt>
+          </Pressable>
         </View>
         <Panel style={{ backgroundColor: c.primarySoft, padding: 16, gap: 14 }}>
           <View

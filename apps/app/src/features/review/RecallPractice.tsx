@@ -37,8 +37,14 @@ export function RecallPractice({
   const showing = introducing || revealed;
   const lookup = useWordLookup(word.word, showing, word.language);
   const stepCount = mode === "learn" ? steps.length / 2 : steps.length;
-  const progress = `${introducing ? cursor + 1 : cursor - (mode === "learn" ? stepCount : 0) + 1} / ${stepCount}`;
-  const columns = width >= 300 && fontScale < 1.4;
+  const phaseIndex = introducing
+    ? cursor
+    : cursor - (mode === "learn" ? stepCount : 0);
+  const progress = `${phaseIndex + 1} / ${stepCount}`;
+  const progressRatio = stepCount > 0 ? phaseIndex / stepCount : 0;
+  const canUndo = !introducing && Boolean(session.undo?.length);
+  const fourUp = width >= 380 && fontScale < 1.25;
+  const twoUp = width >= 300 && fontScale < 1.4;
   const label = introducing
     ? bi("认识新词", "Meet the word")
     : mode === "learn"
@@ -62,7 +68,15 @@ export function RecallPractice({
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      <StudyHeader title={label} progress={progress} close={close} />
+      <StudyHeader
+        title={label}
+        progress={progress}
+        progressRatio={progressRatio}
+        onUndo={
+          canUndo ? () => useAppStore.getState().undoStudy(mode) : undefined
+        }
+        close={close}
+      />
       <ScrollView
         key={`${cursor}:${showing}`}
         keyboardShouldPersistTaps="handled"
@@ -137,18 +151,51 @@ export function RecallPractice({
               <StudyPassage key={word.id} word={word} />
             </>
           ) : (
-            <Txt
-              style={{
-                color: c.textMuted,
-                textAlign: "center",
-                paddingBottom: 6,
-              }}
-            >
-              {bi(
-                "试着想起这个词在经文里的意思。",
-                "Try to recall what this word means.",
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bi(
+                "点击卡片揭晓释义",
+                "Tap card to reveal meaning",
               )}
-            </Txt>
+              onPress={() => useAppStore.getState().revealStudy(mode, cursor)}
+              style={({ hovered, pressed }) => ({
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: 88,
+                paddingVertical: 24,
+                paddingHorizontal: 14,
+                marginTop: 4,
+                gap: 6,
+                borderRadius: 12,
+                backgroundColor: hovered ? c.surfaceMuted : c.background,
+                opacity: pressed ? 0.68 : 1,
+              })}
+            >
+              <Txt
+                style={{
+                  color: c.text,
+                  textAlign: "center",
+                  fontSize: 14,
+                }}
+              >
+                {bi(
+                  "试着想起这个词在经文里的意思",
+                  "Try to recall what this word means",
+                )}
+              </Txt>
+              <Txt
+                style={{
+                  color: c.textMuted,
+                  textAlign: "center",
+                  fontSize: 12,
+                }}
+              >
+                {bi(
+                  "轻点卡片或下方按钮查看释义",
+                  "Tap card or button below to reveal",
+                )}
+              </Txt>
+            </Pressable>
           )}
         </Panel>
       </ScrollView>
@@ -174,13 +221,13 @@ export function RecallPractice({
               {(
                 [
                   ["again", bi("忘记了", "Forgot"), c.dangerSoft, c.danger],
-                  ["good", bi("记得", "Remembered"), c.primary, c.onPrimary],
                   [
                     "hard",
                     bi("勉强想起", "Hard recall"),
-                    c.surfaceMuted,
-                    c.text,
+                    c.warningSoft,
+                    c.warningText,
                   ],
+                  ["good", bi("记得", "Remembered"), c.primary, c.onPrimary],
                   ["easy", bi("很轻松", "Easy"), c.surfaceMuted, c.text],
                 ] as const
               ).map(([rating, text, backgroundColor, color]) => (
@@ -192,15 +239,16 @@ export function RecallPractice({
                     useAppStore.getState().gradeStudy(mode, cursor, rating)
                   }
                   style={({ pressed }) => ({
-                    flexBasis: columns ? "46%" : "100%",
+                    flexBasis: fourUp ? "22%" : twoUp ? "46%" : "100%",
                     flexGrow: 1,
-                    minHeight: 46,
+                    minHeight: 54,
                     backgroundColor,
-                    borderRadius: 9,
+                    borderRadius: 11,
                     paddingHorizontal: 6,
-                    paddingVertical: 5,
+                    paddingVertical: 6,
                     alignItems: "center",
                     justifyContent: "center",
+                    gap: 2,
                     opacity: pressed ? 0.72 : 1,
                   })}
                 >
@@ -209,7 +257,9 @@ export function RecallPractice({
                   >
                     {text}
                   </Txt>
-                  <Txt style={{ color, fontSize: 12 }}>{interval(rating)}</Txt>
+                  <Txt style={{ color, fontSize: 12, opacity: 0.9 }}>
+                    {interval(rating)}
+                  </Txt>
                 </Pressable>
               ))}
             </View>

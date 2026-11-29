@@ -4,15 +4,26 @@
     "slug": "selah-bible",
     "scheme": "selah",
     "version": "1.1.6",
-    "orientation": "default",
+    "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "buildNumber": "3",
       "supportsTablet": true,
+      "requireFullScreen": true,
       "bundleIdentifier": "app.selah.bible",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": ["audio"],
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
       }
     },
     "android": {
@@ -40,6 +51,7 @@
       "expo-document-picker",
       "expo-asset",
       "./plugins/with-local-audio-service",
+      ["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }],
       "expo-sharing",
       "expo-video"
     ]

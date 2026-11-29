@@ -8,6 +8,7 @@ import React, {
 import { View, Pressable, useWindowDimensions } from "react-native";
 import { Tabs, usePathname, router, type Href } from "expo-router";
 import {
+  ArrowLeft,
   BookOpen,
   House,
   Headphones,
@@ -83,7 +84,7 @@ export function Shell() {
     !studyActive &&
     !playerPage &&
     !musicSearch &&
-    (desktop || !musicSubpage);
+    (desktop || (!musicSubpage && !vocabularyPage));
   const showBottomNavigation =
     !desktop &&
     !hideReaderNavigation &&
@@ -397,6 +398,19 @@ export function Shell() {
                 active={pathname === "/review" ? "review" : "words"}
                 wordsCount={words.length}
                 dueCount={due}
+                leading={
+                  desktop ? undefined : (
+                    <IconButton
+                      icon={ArrowLeft}
+                      label={bi("返回", "Back")}
+                      onPress={() => {
+                        if (router.canGoBack()) router.back();
+                        else router.replace("/me");
+                      }}
+                    />
+                  )
+                }
+                trailing={desktop ? undefined : <NowPlayingButton />}
               />
             )}
             <ShellActionsContext.Provider value={shellActions}>

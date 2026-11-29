@@ -7,9 +7,11 @@ import {
   createStudySession,
   getStudyPlan,
   gradeStudy,
+  removeFromStudy,
   revealStudy,
   startSpelling,
   submitSpelling,
+  undoStudy,
 } from "../src/domain/word-study";
 import { memoryCurve, recallProbability } from "../src/domain/word-memory";
 
@@ -126,4 +128,22 @@ it("keeps the legacy due date until a real rating and schedules and predicts wit
   );
   const lapse = scheduleReview(next, "again", due);
   expect(Date.parse(lapse.dueAt) - due.getTime()).toBe(10 * 60_000);
+});
+
+it("undoes a recall step and prunes undo history when a word is deleted", () => {
+  const first = saved("one");
+  const second = saved("two");
+  const session = createStudySession("review", [first, second]);
+  const graded = {
+    ...gradeStudy(revealStudy(session, 0), 0, "good"),
+    undo: [{ cursor: 0, word: first, reviewAt: now.toISOString() }],
+  };
+  const undone = undoStudy(graded);
+  expect(undone?.session.cursor).toBe(0);
+  expect(undone?.session.revealed).toBe(true);
+  expect(undone?.session.ratings).toEqual({});
+  expect(undone?.entry.word.id).toBe(first.id);
+
+  const afterRemove = removeFromStudy(graded, first.id);
+  expect(undoStudy(afterRemove)).toBeNull();
 });

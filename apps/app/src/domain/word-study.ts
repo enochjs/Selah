@@ -21,11 +21,19 @@ export interface SpellingSession {
   turn: number;
 }
 
+export interface StudyUndoEntry {
+  cursor: number;
+  word: VocabularyWord;
+  previousRating?: ReviewRating;
+  reviewAt: string;
+}
+
 export interface StudySession {
   steps: StudyStep[];
   cursor: number;
   revealed: boolean;
   ratings: Record<string, ReviewRating>;
+  undo?: StudyUndoEntry[];
   spelling?: SpellingSession;
 }
 
@@ -157,6 +165,27 @@ export function gradeStudy(
   };
 }
 
+export function undoStudy(
+  session: StudySession,
+): { session: StudySession; entry: StudyUndoEntry } | null {
+  if (session.spelling || !session.undo?.length) return null;
+  const entry = session.undo[session.undo.length - 1];
+  if (entry.cursor >= session.cursor) return null;
+  const ratings = { ...session.ratings };
+  if (entry.previousRating) ratings[entry.word.id] = entry.previousRating;
+  else delete ratings[entry.word.id];
+  return {
+    entry,
+    session: {
+      ...session,
+      cursor: entry.cursor,
+      revealed: true,
+      ratings,
+      undo: session.undo.slice(0, -1),
+    },
+  };
+}
+
 export function startSpelling(ids: string[]): SpellingSession {
   return {
     queue: [...new Set(ids)],
@@ -262,11 +291,20 @@ export function removeFromStudy(
   const ratings = { ...session.ratings };
   delete ratings[id];
   const spelling = session.spelling;
+  const undo = session.undo
+    ?.filter((entry) => entry.word.id !== id)
+    .map((entry) => ({
+      ...entry,
+      cursor: session.steps
+        .slice(0, entry.cursor)
+        .filter((step) => step.wordId !== id).length,
+    }));
   return {
     ...session,
     steps,
     cursor,
     ratings,
+    ...(undo ? { undo } : {}),
     revealed: session.steps[session.cursor]?.wordId !== id && session.revealed,
     spelling: spelling && {
       ...spelling,

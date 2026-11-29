@@ -52,5 +52,12 @@ describe("Vocabulary list on native JavaScript engines", () => {
         [learned],
       );
     }
+    expect(selectVocabularyWords(words, "new", "", "recent", now)).toEqual([
+      newer,
+    ]);
+    expect(selectVocabularyWords(words, "all", "", "due", now)).toEqual([
+      newer,
+      learned,
+    ]);
   });
 });

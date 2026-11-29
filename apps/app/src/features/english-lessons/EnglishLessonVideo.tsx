@@ -1,5 +1,6 @@
 import { useEvent, useEventListener } from "expo";
 import { useFocusEffect } from "expo-router";
+import { lockAsync, OrientationLock } from "expo-screen-orientation";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -18,6 +19,7 @@ import {
   Repeat2,
 } from "lucide-react-native";
 import {
+  lessonFullscreenOrientation,
   lessonTime,
   resumeLessonAt,
   type EnglishLesson,
@@ -39,6 +41,12 @@ const chapters = [
 // Expo Video seeks through a setter on its imperative player handle.
 function seekVideo(player: VideoPlayer, time: number) {
   player.currentTime = time;
+}
+
+function lockVideoOrientation(orientation: OrientationLock) {
+  void lockAsync(orientation).catch((error: unknown) => {
+    console.warn("Could not change the lesson video orientation", error);
+  });
 }
 
 export function EnglishLessonVideo({
@@ -64,6 +72,7 @@ export function EnglishLessonVideo({
   const lastSaved = useRef(initialTime);
   const restoreTime = useRef(true);
   const focus = useRef(false);
+  const iosFullscreenLandscape = useRef(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [activeChapter, setActiveChapter] = useState(() =>
     lesson.chapters.findLastIndex(({ start }) => start <= initialTime),
@@ -77,6 +86,16 @@ export function EnglishLessonVideo({
   const { status } = useEvent(player, "statusChange", {
     status: player.status,
   });
+  const source = useEvent(player, "sourceLoad");
+  const fullscreenOrientation = lessonFullscreenOrientation(
+    (source?.availableVideoTracks ?? player.availableVideoTracks)?.[0]?.size,
+  );
+
+  const restorePortrait = useCallback(() => {
+    if (!iosFullscreenLandscape.current) return;
+    iosFullscreenLandscape.current = false;
+    lockVideoOrientation(OrientationLock.PORTRAIT_UP);
+  }, []);
 
   const save = useCallback(
     (finished = false) => {
@@ -102,12 +121,13 @@ export function EnglishLessonVideo({
       });
       return () => {
         focus.current = false;
+        restorePortrait();
         player.pause();
         setHasStarted(false);
         save();
         subscription.remove();
       };
-    }, [player, save]),
+    }, [player, restorePortrait, save]),
   );
 
   useEffect(() => {
@@ -166,7 +186,22 @@ export function EnglishLessonVideo({
           player={player}
           style={{ width: "100%", height: "100%" }}
           nativeControls={!showStart && (ready || (hasStarted && loading))}
-          fullscreenOptions={{ enable: true, orientation: "landscape" }}
+          fullscreenOptions={{
+            enable: true,
+            orientation: fullscreenOrientation,
+          }}
+          onFullscreenEnter={() => {
+            // Android's fullscreen Activity controls its own orientation.
+            if (
+              Platform.OS === "ios" &&
+              focus.current &&
+              fullscreenOrientation === "landscape"
+            ) {
+              iosFullscreenLandscape.current = true;
+              lockVideoOrientation(OrientationLock.LANDSCAPE);
+            }
+          }}
+          onFullscreenExit={restorePortrait}
           playsInline
           contentFit="contain"
           surfaceType="textureView"

@@ -66,28 +66,44 @@ export function forecast(
 export function matchesSavedContext(saved: string, current: string): boolean {
   return !!saved.trim() && saved.trim() === current.trim();
 }
+export type VocabularyFilter = "all" | "due" | "new" | "learned";
+export type VocabularySort = "recent" | "due" | "az";
+
 export function selectVocabularyWords(
   words: readonly VocabularyWord[],
-  filter: "all" | "due" | "learned",
+  filter: VocabularyFilter,
   query: string,
-  sort: "recent" | "az",
+  sort: VocabularySort,
   now = new Date(),
 ): VocabularyWord[] {
-  const result = words.filter(
-    (word) =>
-      (filter === "all" ||
-        (filter === "due"
-          ? new Date(word.dueAt).getTime() <= now.getTime()
-          : word.repetitions >= 3)) &&
-      `${word.word} ${word.meaning} ${word.note ?? ""} ${word.reference}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
+  const needle = query.trim().toLowerCase();
+  const result = words.filter((word) => {
+    const matchesFilter =
+      filter === "all" ||
+      (filter === "due"
+        ? new Date(word.dueAt).getTime() <= now.getTime()
+        : filter === "new"
+          ? !word.memory &&
+            !word.firstReviewedAt &&
+            word.repetitions === 0 &&
+            word.interval === 0 &&
+            word.ease >= 2.5
+          : word.repetitions >= 3);
+    if (!matchesFilter) return false;
+    if (!needle) return true;
+    return `${word.word} ${word.meaning} ${word.note ?? ""} ${word.reference}`
+      .toLowerCase()
+      .includes(needle);
+  });
   // filter creates a new array, so sorting cannot mutate the saved words.
   return result.sort(
     sort === "az"
       ? (a, b) => a.word.localeCompare(b.word)
-      : (a, b) => b.createdAt.localeCompare(a.createdAt),
+      : sort === "due"
+        ? (a, b) =>
+            a.dueAt.localeCompare(b.dueAt) ||
+            b.createdAt.localeCompare(a.createdAt)
+        : (a, b) => b.createdAt.localeCompare(a.createdAt),
   );
 }
 export function localDateKey(date = new Date()): string {

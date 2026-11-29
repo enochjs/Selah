@@ -16,13 +16,20 @@ it("cancels word removal and accurately preserves historical review records afte
   const word = useAppStore.getState().words[0];
   useAppStore.getState().reviewWord(word.id, "good");
   const render = () => draw(React.createElement(VocabularyScreen));
-  render();
-  press("移除 family");
+  const openRemove = () => {
+    render();
+    press("family");
+    render();
+    press("移除 family");
+    render();
+    ui.dialogs.find((d) => d.title === "family")!.onDismiss!();
+  };
+  openRemove();
   expect(render()).toContain("历史回顾记录保留");
   press("保留单词");
   expect(useAppStore.getState().words).toHaveLength(1);
-  render();
-  press("移除 family");
+  ui.cells = [];
+  openRemove();
   const html = render();
   expect(html).toMatch(/<footer>[\s\S]*确认移除[\s\S]*<\/footer>/);
   press("确认移除");

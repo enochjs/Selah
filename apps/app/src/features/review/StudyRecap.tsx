@@ -48,9 +48,21 @@ export function StudyRecap({
     close();
   }
 
+  const canUndo =
+    !spelling && mode !== "spelling" && Boolean(session.undo?.length);
+
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      <StudyHeader title={title} close={close} />
+      <StudyHeader
+        title={title}
+        progressRatio={1}
+        onUndo={
+          canUndo && mode !== "spelling"
+            ? () => useAppStore.getState().undoStudy(mode)
+            : undefined
+        }
+        close={close}
+      />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <View
           style={{ maxWidth: 620, width: "100%", alignSelf: "center", gap: 16 }}

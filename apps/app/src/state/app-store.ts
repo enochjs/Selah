@@ -47,6 +47,7 @@ import {
   startSpelling,
   STUDY_BATCH_SIZE,
   submitSpelling,
+  undoStudy,
   type RecallMode,
   type SpellingRecord,
   type StudyMode,
@@ -151,6 +152,7 @@ interface AppState {
   advanceStudy: (mode: RecallMode, cursor: number) => void;
   revealStudy: (mode: RecallMode, cursor: number) => void;
   gradeStudy: (mode: RecallMode, cursor: number, rating: ReviewRating) => void;
+  undoStudy: (mode: RecallMode) => void;
   startSpelling: (mode: RecallMode, choice: "missed" | "all") => void;
   submitSpelling: (mode: StudyMode, turn: number, input: string) => void;
   advanceSpelling: (mode: StudyMode, turn: number) => void;
@@ -491,9 +493,61 @@ export const useAppStore = create<AppState>()(
           if (!session || !step) return s;
           const next = gradeStudy(session, cursor, rating);
           if (next === session) return s;
+          const previousWord = s.words.find((item) => item.id === step.wordId);
+          const previousRating = session.ratings[step.wordId];
+          const recalled = recordRecall(s, step.wordId, rating);
+          const reviewAt = recalled.reviews[recalled.reviews.length - 1]?.at;
+          const nextSession: StudySession =
+            previousWord && reviewAt
+              ? {
+                  ...next,
+                  undo: [
+                    ...(next.undo ?? []),
+                    {
+                      cursor,
+                      word: previousWord,
+                      previousRating,
+                      reviewAt,
+                    },
+                  ],
+                }
+              : next;
           return {
-            ...recordRecall(s, step.wordId, rating),
-            studySessions: { ...s.studySessions, [mode]: next },
+            ...recalled,
+            studySessions: { ...s.studySessions, [mode]: nextSession },
+          };
+        }),
+      undoStudy: (mode) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          if (!session) return s;
+          const undone = undoStudy(session);
+          if (!undone) return s;
+          const { entry, session: nextSession } = undone;
+          let reviewIndex = -1;
+          for (let i = s.reviews.length - 1; i >= 0; i--) {
+            if (
+              s.reviews[i].wordId === entry.word.id &&
+              s.reviews[i].at === entry.reviewAt
+            ) {
+              reviewIndex = i;
+              break;
+            }
+          }
+          const reviews =
+            reviewIndex >= 0
+              ? [
+                  ...s.reviews.slice(0, reviewIndex),
+                  ...s.reviews.slice(reviewIndex + 1),
+                ]
+              : s.reviews;
+          const words = s.words.map((word) =>
+            word.id === entry.word.id ? entry.word : word,
+          );
+          return {
+            words,
+            reviews,
+            studySessions: { ...s.studySessions, [mode]: nextSession },
           };
         }),
       startSpelling: (mode, choice) =>

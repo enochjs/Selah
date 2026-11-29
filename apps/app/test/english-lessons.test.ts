@@ -2,9 +2,26 @@ import { expect, it } from "vitest";
 import {
   beijingLessonDate,
   lessonCheckpoint,
+  lessonFullscreenOrientation,
   resumeLessonAt,
   selectAvailableLessons,
 } from "../src/domain/english-lessons";
+
+it("uses the video dimensions to select the fullscreen orientation", () => {
+  expect(lessonFullscreenOrientation({ width: 1920, height: 1080 })).toBe(
+    "landscape",
+  );
+  expect(lessonFullscreenOrientation({ width: 1080, height: 1920 })).toBe(
+    "portraitUp",
+  );
+  expect(lessonFullscreenOrientation({ width: 1080, height: 1080 })).toBe(
+    "portraitUp",
+  );
+  expect(lessonFullscreenOrientation(undefined)).toBe("landscape");
+  expect(lessonFullscreenOrientation({ width: 0, height: 1080 })).toBe(
+    "landscape",
+  );
+});
 
 it("picks lessons by the Beijing date and sorts the latest available course first", () => {
   const today = beijingLessonDate(new Date("2026-11-22T16:01:00Z"));

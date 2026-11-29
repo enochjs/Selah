@@ -76,3 +76,18 @@ export function lessonTime(seconds: number): string {
   const rounded = Math.round(seconds);
   return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
 }
+
+export function lessonFullscreenOrientation(size?: {
+  width: number;
+  height: number;
+}): "landscape" | "portraitUp" {
+  if (
+    size &&
+    size.width > 0 &&
+    Number.isFinite(size.height) &&
+    size.width <= size.height
+  ) {
+    return "portraitUp";
+  }
+  return "landscape";
+}
