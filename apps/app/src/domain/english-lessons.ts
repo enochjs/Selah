@@ -47,7 +47,9 @@ export function lessonNavigation(
       lesson.segments?.findLast((start) => start <= time) ??
       lesson.chapters[chapterIndex]?.start ??
       0,
-    nextStart: lesson.chapters[chapterIndex + 1]?.start ?? null,
+    nextStart: lesson.segments?.length
+      ? (lesson.segments.find((start) => start > time) ?? null)
+      : (lesson.chapters[chapterIndex + 1]?.start ?? null),
   };
 }
 

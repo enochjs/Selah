@@ -23,6 +23,7 @@ type PracticeTransportProps = {
   playing: boolean;
   expanded: boolean;
   canAdvance: boolean;
+  nextLabel: string;
   onTogglePlayback: () => void;
   onRepeat: () => void;
   onNext: () => void;
@@ -38,6 +39,7 @@ export function EnglishPracticeTransport({
   playing,
   expanded,
   canAdvance,
+  nextLabel,
   onTogglePlayback,
   onRepeat,
   onNext,
@@ -72,7 +74,7 @@ export function EnglishPracticeTransport({
       action: onRepeat,
     },
     {
-      label: bi("下一环节", "Next chapter"),
+      label: nextLabel,
       Icon: SkipForward,
       disabled: !ready || !canAdvance,
       action: onNext,

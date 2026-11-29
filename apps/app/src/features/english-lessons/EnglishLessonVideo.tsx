@@ -37,7 +37,7 @@ const chapters = [
   { icon: Headphones, zh: "无字幕原声", en: "Listen without subtitles" },
   { icon: Repeat2, zh: "逐句跟读", en: "Shadow the dialogue" },
   { icon: MessageCircle, zh: "情境复述", en: "Retell the scene" },
-  { icon: Lightbulb, zh: "换场景练习", en: "Try a new situation" },
+  { icon: Lightbulb, zh: "情境延伸", en: "Try a new situation" },
 ] as const;
 
 // Expo Video seeks through a setter on its imperative player handle.
@@ -82,6 +82,12 @@ export function EnglishLessonVideo({
   const [expanded, setExpanded] = useState(false);
   const [time, setTime] = useState(initialTime);
   const navigation = lessonNavigation(lesson, time);
+  const nextChapter = lesson.chapters[navigation.chapterIndex + 1];
+  const nextIsSentence =
+    (navigation.chapterIndex === 1 || navigation.chapterIndex === 2) &&
+    navigation.nextStart !== null &&
+    nextChapter !== undefined &&
+    navigation.nextStart < nextChapter.start;
   const guided = Boolean(lesson.segments?.length);
 
   const player = useVideoPlayer(uri, (instance) => {
@@ -344,6 +350,11 @@ export function EnglishLessonVideo({
           playing={isPlaying}
           expanded={expanded}
           canAdvance={navigation.nextStart !== null}
+          nextLabel={
+            nextIsSentence
+              ? bi("下一句", "Next sentence")
+              : bi("下一步", "Next step")
+          }
           onTogglePlayback={() => (player.playing ? player.pause() : play())}
           onRepeat={() => {
             moveTo(lessonNavigation(lesson, player.currentTime).repeatStart);

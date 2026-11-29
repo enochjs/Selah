@@ -54,22 +54,34 @@ it("keeps a completed lesson completed when a learner repeats a section", () => 
   expect(resumeLessonAt(replay, "original", 245)).toBe(49);
 });
 
-const chapters = [0, 49, 85, 122].map((start) => ({ start }));
-const segments = [0, 49, 54, 62.8, 71.96, 85, 122, 129];
+const chapters = [0, 49, 85, 132].map((start) => ({ start }));
+const segments = [0, 49, 53, 63, 74, 85, 90, 104, 118, 132, 139, 147, 155];
 const guidedLesson = { chapters, segments, duration: 180 };
 
-it("repeats the current practice but skips to the next chapter", () => {
+it("advances by sentence during shadowing and retelling", () => {
   expect(lessonNavigation(guidedLesson, 60)).toEqual({
     chapterIndex: 1,
-    repeatStart: 54,
-    nextStart: 85,
+    repeatStart: 53,
+    nextStart: 63,
   });
-  expect(lessonNavigation(guidedLesson, 122)).toEqual({
+  expect(lessonNavigation(guidedLesson, 73).nextStart).toBe(74);
+  expect(lessonNavigation(guidedLesson, 83).nextStart).toBe(85);
+  expect(lessonNavigation(guidedLesson, 102)).toEqual({
+    chapterIndex: 2,
+    repeatStart: 90,
+    nextStart: 104,
+  });
+  expect(lessonNavigation(guidedLesson, 117).nextStart).toBe(118);
+  expect(lessonNavigation(guidedLesson, 131.8).nextStart).toBe(132);
+});
+
+it("advances through extension exercises and stops at the last one", () => {
+  expect(lessonNavigation(guidedLesson, 145).nextStart).toBe(147);
+  expect(lessonNavigation(guidedLesson, 180)).toEqual({
     chapterIndex: 3,
-    repeatStart: 122,
+    repeatStart: 155,
     nextStart: null,
   });
-  expect(lessonNavigation(guidedLesson, 180).repeatStart).toBe(129);
 });
 
 it("uses the chapter start when a legacy lesson has no segments", () => {
@@ -83,10 +95,10 @@ it("uses the chapter start when a legacy lesson has no segments", () => {
 it("rejects segment timelines that miss chapters or exceed the video", () => {
   expect(validLessonSegments(segments, chapters, 180)).toBe(true);
   for (const starts of [
-    [0, 54, 85, 122],
-    [0, 49, 85, 122, 180],
-    [0, 49, 85, 85, 122],
-    [0, 49, 85, 122, NaN],
+    [0, 54, 85, 132],
+    [0, 49, 85, 132, 180],
+    [0, 49, 85, 85, 132],
+    [0, 49, 85, 132, NaN],
   ]) {
     expect(validLessonSegments(starts, chapters, 180)).toBe(false);
   }
