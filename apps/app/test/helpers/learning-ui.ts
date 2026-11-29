@@ -109,6 +109,10 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 vi.mock("react-native", () => ({
+  Platform: { OS: "web", select: <T>(options: { web?: T }) => options.web },
+  BackHandler: { addEventListener: () => ({ remove() {} }) },
+  KeyboardAvoidingView: ({ children }: PropsWithChildren) =>
+    React.createElement("div", null, children),
   View: ({
     children,
     accessibilityRole,
@@ -265,12 +269,19 @@ vi.mock("lucide-react-native", () =>
   ),
 );
 vi.mock("expo-router", () => ({
+  useFocusEffect: () => {},
   router: {
     push: ui.push,
     canGoBack: () => ui.canGoBack,
     back: ui.back,
     replace: ui.replace,
   },
+}));
+vi.mock("react-native-svg", () => ({
+  default: () => null,
+  Circle: () => null,
+  Line: () => null,
+  Path: () => null,
 }));
 vi.mock("expo-linear-gradient", () => ({
   LinearGradient: ({ children }: PropsWithChildren) =>

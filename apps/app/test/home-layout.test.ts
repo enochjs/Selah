@@ -159,13 +159,15 @@ vi.mock("../src/features/home/FeaturedVerseCard", () => ({
 vi.mock("../src/features/english-lessons/useEnglishLessons", () => ({
   useEnglishLessons: () => ({
     today: "2026-11-02",
-    lessons: [{
-      id: "2026-11-02-greeting",
-      date: "2026-11-02",
-      title: "Hello there",
-      duration: 250,
-      sha256: "a".repeat(64),
-    }],
+    lessons: [
+      {
+        id: "2026-11-02-greeting",
+        date: "2026-11-02",
+        title: "Hello there",
+        duration: 250,
+        sha256: "a".repeat(64),
+      },
+    ],
   }),
 }));
 vi.mock("../src/state/english-lesson-progress", () => ({
@@ -176,14 +178,13 @@ vi.mock("../src/shared/useNow", () => ({
   useNow: () => new Date("2026-11-02T12:00:00"),
 }));
 vi.mock("../src/features/home/HomeHighlights", () => ({
-  HomeHighlights: () => React.createElement("div", null, "今日单词回顾"),
   HomeWorship: () => React.createElement("div", null, "此刻的赞美"),
 }));
 it("places daily Scripture before continued reading while preserving the saved passage", () => {
   const html = renderToStaticMarkup(React.createElement(HomeScreen));
   expect(html.indexOf("从这里继续")).toBeGreaterThan(-1);
   expect(html.indexOf("每日经文")).toBeLessThan(html.indexOf("从这里继续"));
-  expect(html.indexOf("从这里继续")).toBeLessThan(html.indexOf("今日单词回顾"));
+  expect(html.indexOf("从这里继续")).toBeLessThan(html.indexOf("今日记忆"));
   expect(html).not.toContain("静下来，听见恩典。");
   expect(html).toContain("8:12");
 });
@@ -198,26 +199,24 @@ it("places the Bible directory before the resume action after daily Scripture", 
   expect(html).not.toContain("在话语中，安静片刻。");
 });
 
-it("shows worship immediately after the reading actions and ahead of vocabulary practice", () => {
+it("places vocabulary after reading and before worship", () => {
   const html = renderToStaticMarkup(React.createElement(HomeScreen));
   const worship = html.indexOf("此刻的赞美");
   expect(worship).toBeGreaterThan(html.indexOf('aria-label="圣经目录"'));
-  expect(worship).toBeLessThan(html.indexOf("我的词汇"));
-  expect(worship).toBeLessThan(html.indexOf("今日单词回顾"));
+  expect(worship).toBeGreaterThan(html.indexOf("今日记忆"));
 });
 
-it("keeps the vocabulary entry above daily review and opens the word list", async () => {
+it("combines the vocabulary entry with today’s study plan", async () => {
   harness.actions = [];
   const html = renderToStaticMarkup(React.createElement(HomeScreen));
   expect(html).toContain("我的词汇");
-  expect(html).toContain("已收藏 0 个单词");
-  expect(html).toContain("待复习 0 个");
-  expect(html.indexOf("我的词汇")).toBeLessThan(html.indexOf("今日单词回顾"));
+  expect(html).toContain("到期 0 · 新词 0 · 收藏 0");
+  expect(html.match(/今日记忆/g)).toHaveLength(1);
   const entry = harness.actions.find((action) => action.label === "我的词汇");
   expect(entry).toBeDefined();
   entry!.onPress();
   const { router } = await import("expo-router");
-  expect(router.push).toHaveBeenCalledWith("/vocabulary");
+  expect(router.push).toHaveBeenCalledWith("/review");
 });
 
 it("opens today's situational English lesson from its home entry", async () => {
@@ -225,7 +224,9 @@ it("opens today's situational English lesson from its home entry", async () => {
   const html = renderToStaticMarkup(React.createElement(HomeScreen));
   expect(html).toContain("今日情境英语");
   expect(html).toContain("Hello there · 4:10");
-  const entry = harness.actions.find((action) => action.label?.startsWith("今日情境英语"));
+  const entry = harness.actions.find((action) =>
+    action.label?.startsWith("今日情境英语"),
+  );
   expect(entry).toBeDefined();
   entry!.onPress();
   const { router } = await import("expo-router");

@@ -51,6 +51,9 @@ import { ReaderSettingsDialog } from "./ReaderSettingsDialog";
 import { readerToolbarHeight } from "./reader-layout";
 
 const pages = chapterPages(bibleRepository.listBooks());
+const pageIndexByKey = new Map(
+  pages.map((page, index) => [`${page.bookId}:${page.chapter}`, index]),
+);
 
 export function ReaderScreen() {
   const hydrated = useAppStore((s) => s.hydrated);
@@ -119,9 +122,7 @@ function ReaderChapter() {
   const allBooks = bibleRepository.listBooks();
   const previous = adjacentChapter(allBooks, bookId, chapter, -1);
   const next = adjacentChapter(allBooks, bookId, chapter, 1);
-  const pageIndex = pages.findIndex(
-    (page) => page.bookId === bookId && page.chapter === chapter,
-  );
+  const pageIndex = pageIndexByKey.get(chapterKey) ?? -1;
   const changeChapter = useCallback(
     (direction: -1 | 1) => pagerRef.current?.turn(direction),
     [],

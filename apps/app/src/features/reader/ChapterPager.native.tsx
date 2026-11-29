@@ -1,8 +1,10 @@
 import React, {
+  startTransition,
   useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -30,7 +32,7 @@ export const ChapterPager = React.memo(function ChapterPager(
     setNavigation({
       controlledIndex: props.index,
       model: externalJump
-        ? new ChapterPagination(props.pages, props.index)
+        ? new ChapterPagination(props.pages, props.index, true)
         : navigation.model,
       generation: navigation.generation + (externalJump ? 1 : 0),
     });
@@ -39,9 +41,9 @@ export const ChapterPager = React.memo(function ChapterPager(
   const { model, generation } = navigation;
   return (
     <NativeChapterPager
-      key={generation}
       {...props}
       model={model}
+      generation={generation}
       isCurrentStream={model.captureEventStream()}
     />
   );
@@ -56,21 +58,33 @@ function NativeChapterPager({
   renderPage,
   ref,
   model,
-  isCurrentStream,
+  generation,
+  isCurrentStream: isModelStream,
 }: ChapterPagerProps & {
   model: ChapterPagination;
+  generation: number;
   isCurrentStream: () => boolean;
 }) {
   const pager = useRef<PagerViewRef>(null);
   const mounted = useRef(true);
+  const committedGeneration = useRef(generation);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const [cacheCenter, setCacheCenter] = useState(index);
-  const cacheCenterNow = useRef(index);
+  const [cache, setCache] = useState(() => ({
+    center: index,
+    radius: 0,
+    generation,
+  }));
+  // On an external chapter jump, mount only the destination chapter first so
+  // the sheet dismiss and pager jump complete immediately, then warm neighbors.
+  const activeCenter = cache.generation === generation ? cache.center : index;
+  const activeRadius = cache.generation === generation ? cache.radius : 0;
+  const cacheCenterNow = useRef(activeCenter);
+  const cacheRadiusNow = useRef(activeRadius);
   const visiblePage = useRef(index);
   const requestedPage = useRef(index);
   const requestPending = useRef(false);
@@ -78,23 +92,73 @@ function NativeChapterPager({
   const enabledNow = useRef(enabled);
   const reducedMotion = useRef(false);
   const warming = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prepareAround = useCallback((position: number) => {
-    if (cacheCenterNow.current === position) return;
+  const isCurrentStream = useCallback(
+    () =>
+      mounted.current &&
+      committedGeneration.current === generation &&
+      isModelStream(),
+    [generation, isModelStream],
+  );
+  const prepareAround = useCallback((position: number, deferred = false) => {
+    const currentGeneration = committedGeneration.current;
+    if (
+      cacheCenterNow.current === position &&
+      cacheRadiusNow.current === textRadius
+    )
+      return;
     cacheCenterNow.current = position;
-    setCacheCenter(position);
+    cacheRadiusNow.current = textRadius;
+    const update = () =>
+      setCache({
+        center: position,
+        radius: textRadius,
+        generation: currentGeneration,
+      });
+    if (deferred) startTransition(update);
+    else update();
   }, []);
   useLayoutEffect(() => {
     enabledNow.current = enabled;
+    const jumped = committedGeneration.current !== generation;
+    committedGeneration.current = generation;
+    if (jumped) {
+      if (warming.current) clearTimeout(warming.current);
+      warming.current = null;
+      cacheCenterNow.current = model.index;
+      cacheRadiusNow.current = 0;
+      requestedPage.current = model.index;
+      requestPending.current = false;
+      visiblePage.current = model.index;
+      prepared.current = false;
+      pager.current?.setPageWithoutAnimation(model.index);
+      return;
+    }
     if (!enabled) {
       if (warming.current) clearTimeout(warming.current);
-      prepareAround(model.index);
+      warming.current = null;
+      if (cacheRadiusNow.current > 0) prepareAround(model.index);
       requestedPage.current = model.index;
       requestPending.current = false;
       visiblePage.current = model.index;
       prepared.current = false;
       pager.current?.setPageWithoutAnimation(model.index);
     }
-  }, [enabled, model, prepareAround]);
+  }, [enabled, generation, model, prepareAround]);
+  useEffect(() => {
+    if (!enabled || activeRadius >= textRadius) return;
+    if (warming.current) clearTimeout(warming.current);
+    warming.current = setTimeout(() => {
+      warming.current = null;
+      if (mounted.current && isCurrentStream() && enabledNow.current)
+        prepareAround(visiblePage.current, true);
+    }, 150);
+    return () => {
+      if (warming.current) {
+        clearTimeout(warming.current);
+        warming.current = null;
+      }
+    };
+  }, [enabled, activeRadius, generation, isCurrentStream, prepareAround]);
   useEffect(() => {
     let active = true;
     void AccessibilityInfo.isReduceMotionEnabled()
@@ -141,6 +205,17 @@ function NativeChapterPager({
     }),
     [pages, model, prepareAround, isCurrentStream, onBeforeChange],
   );
+  const emptySlots = useMemo(
+    () =>
+      pages.map((page) => (
+        <View
+          key={`${page.bookId}:${page.chapter}`}
+          collapsable={false}
+          style={pageStyle}
+        />
+      )),
+    [pages],
+  );
 
   return (
     <PagerView
@@ -156,9 +231,12 @@ function NativeChapterPager({
         if (!mounted.current || !isCurrentStream() || !enabledNow.current)
           return;
         const { position, offset } = event.nativeEvent;
-        visiblePage.current = Math.round(position + offset);
+        const nextVisible = Math.round(position + offset);
+        if (model.isProtectingTarget() && nextVisible !== model.index) return;
+        visiblePage.current = nextVisible;
         // Prepare necessary pages even if repeated drags interrupt every idle.
         if (
+          cacheRadiusNow.current < textRadius ||
           Math.abs(visiblePage.current - cacheCenterNow.current) >= textRadius
         )
           prepareAround(visiblePage.current);
@@ -169,7 +247,10 @@ function NativeChapterPager({
         const state = event.nativeEvent.pageScrollState;
         if (state === "dragging") {
           if (warming.current) clearTimeout(warming.current);
+          warming.current = null;
           model.beginDrag();
+          if (cacheRadiusNow.current < textRadius)
+            prepareAround(visiblePage.current);
           requestedPage.current = visiblePage.current;
           requestPending.current = false;
           if (!prepared.current) {
@@ -180,14 +261,21 @@ function NativeChapterPager({
           prepared.current = false;
           if (warming.current) clearTimeout(warming.current);
           warming.current = setTimeout(() => {
+            warming.current = null;
             if (mounted.current && isCurrentStream() && enabledNow.current)
-              prepareAround(visiblePage.current);
+              prepareAround(visiblePage.current, true);
           }, 150);
         }
       }}
       onPageSelected={(event) => {
-        if (!mounted.current || !isCurrentStream() || !enabledNow.current)
+        if (!mounted.current || !isCurrentStream()) return;
+        if (!enabledNow.current) {
+          // Accept only the target confirmation from an in-place jump while
+          // a modal is closing; never advance to another chapter while blocked.
+          if (event.nativeEvent.position === model.index)
+            model.select(event.nativeEvent.position);
           return;
+        }
         const page = model.select(event.nativeEvent.position);
         visiblePage.current = model.index;
         if (!requestPending.current || model.index === requestedPage.current) {
@@ -200,17 +288,20 @@ function NativeChapterPager({
         onSelect(page);
       }}
     >
-      {pages.map((page, position) => (
-        <View
-          key={`${page.bookId}:${page.chapter}`}
-          collapsable={false}
-          style={pageStyle}
-        >
-          {(position === index ||
-            Math.abs(position - cacheCenter) <= textRadius) &&
-            renderPage(page, position === index)}
-        </View>
-      ))}
+      {pages.map((page, position) =>
+        position === index ||
+        Math.abs(position - activeCenter) <= activeRadius ? (
+          <View
+            key={`${page.bookId}:${page.chapter}`}
+            collapsable={false}
+            style={pageStyle}
+          >
+            {renderPage(page, position === index)}
+          </View>
+        ) : (
+          emptySlots[position]
+        ),
+      )}
     </PagerView>
   );
 }

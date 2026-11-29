@@ -20,11 +20,13 @@ export function WordPronunciationButton({
   language = "en",
   entry,
   compact = false,
+  concealWord = false,
 }: {
   word: string;
   language?: string;
   entry?: DictionaryEntry | null;
   compact?: boolean;
+  concealWord?: boolean;
 }) {
   return (
     <PronunciationControl
@@ -33,6 +35,7 @@ export function WordPronunciationButton({
       language={language}
       entry={entry}
       compact={compact}
+      concealWord={concealWord}
     />
   );
 }
@@ -41,11 +44,13 @@ function PronunciationControl({
   language,
   entry,
   compact,
+  concealWord,
 }: {
   word: string;
   language: string;
   entry?: DictionaryEntry | null;
   compact?: boolean;
+  concealWord: boolean;
 }) {
   const { colors: c } = useTheme();
   const { bi } = useI18n();
@@ -170,9 +175,13 @@ function PronunciationControl({
         }
         icon={mode === "idle" ? Volume2 : Square}
         label={
-          mode === "idle"
-            ? bi(`朗读单词 ${word}`, `Pronounce ${word}`)
-            : bi(`停止朗读 ${word}`, `Stop pronouncing ${word}`)
+          concealWord
+            ? mode === "idle"
+              ? bi("发音提示", "Pronunciation hint")
+              : bi("停止提示", "Stop hint")
+            : mode === "idle"
+              ? bi(`朗读单词 ${word}`, `Pronounce ${word}`)
+              : bi(`停止朗读 ${word}`, `Stop pronouncing ${word}`)
         }
         onPress={() => {
           const session = sessionRef.current;

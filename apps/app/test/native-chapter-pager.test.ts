@@ -15,19 +15,33 @@ beforeEach(() => {
   resetPager();
   vi.clearAllMocks();
 });
-it("prepares the current chapter and real neighbors before the first finger drag", () => {
-  const { props } = pagerFixture();
-  expect(props.renderPage).toHaveBeenCalledTimes(5);
-  expect(props.renderPage).toHaveBeenCalledWith(
-    { bookId: "genesis", chapter: 601 },
-    true,
-  );
-  expect(props.renderPage).toHaveBeenCalledWith(
-    { bookId: "genesis", chapter: 602 },
-    false,
-  );
-  expect(nativeSlots()).toHaveLength(1189);
-  expect(nativePager().offscreenPageLimit).toBe(1);
+it("renders the current chapter immediately and warms real neighbors before the first finger drag", () => {
+  vi.useFakeTimers();
+  try {
+    const { props } = pagerFixture();
+    expect(props.renderPage).toHaveBeenCalledTimes(1);
+    expect(props.renderPage).toHaveBeenCalledWith(
+      { bookId: "genesis", chapter: 601 },
+      true,
+    );
+    expect(nativeSlots()).toHaveLength(1189);
+    expect(nativePager().offscreenPageLimit).toBe(1);
+
+    vi.mocked(props.renderPage).mockClear();
+    vi.advanceTimersByTime(150);
+    drawPager(props);
+    expect(props.renderPage).toHaveBeenCalledTimes(5);
+    expect(props.renderPage).toHaveBeenCalledWith(
+      { bookId: "genesis", chapter: 601 },
+      true,
+    );
+    expect(props.renderPage).toHaveBeenCalledWith(
+      { bookId: "genesis", chapter: 602 },
+      false,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("queues consecutive button turns natively and only commits the page actually selected", () => {
   const { props } = pagerFixture();

@@ -62,6 +62,8 @@ const context = vi.hoisted(() => ({
     setReaderChromeHidden: vi.fn(),
     bookmarks: [],
     words: [],
+    reviews: [],
+    activeStudyMode: null,
     recentReadings: [],
     followingNarration: false,
     setFollowingNarration: vi.fn(),
@@ -523,6 +525,27 @@ it("offers separate book and chapter buttons in the reading toolbar", () => {
     /aria-label="选择章节"[^>]*>[\s\S]*?17[\s\S]*?<\/button>/,
   );
 });
+it.each([
+  ["genesis", 1, "起初，神创造天地"],
+  ["psalms", 23, "耶和华是我的牧者"],
+  ["john", 1, "道成了肉身"],
+])(
+  "shows the first verse without an added title in %s %s",
+  (bookId, chapter, title) => {
+    const html = renderToStaticMarkup(
+      React.createElement(ReaderPage, {
+        bookId,
+        chapter,
+        current: true,
+        onWord: vi.fn(),
+        onSelectVerse: vi.fn(),
+      }),
+    );
+    expect(html).toContain('data-verse="1"');
+    expect(html).not.toContain(title);
+    expect(html).toContain("音频暂不可用，仍可阅读经文");
+  },
+);
 it("uses a single mobile reading header from the top and keeps scrolling independent of chrome", () => {
   const html = renderToStaticMarkup(React.createElement(Shell));
   expect(html).toContain('aria-label="selah"');

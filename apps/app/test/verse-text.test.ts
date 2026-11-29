@@ -299,3 +299,28 @@ it("does not select or toggle navigation when a held word is released, and accep
   word?.onPress?.(event);
   expect(onVersePress).toHaveBeenCalledOnce();
 });
+
+it("skips word segmentation for non-interactive paragraphs when no saved words match that language", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(VerseText, {
+      ...props,
+      interactive: false,
+      knownWords: new Set(["righteousness", "grace"]),
+    }),
+  );
+  expect(interactions.words.size).toBe(0);
+  expect(html.replace(/<[^>]*>/g, "")).toBe(verse.en + verse.zh);
+});
+
+it("still highlights saved non-English words in non-interactive paragraphs", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(VerseText, {
+      ...props,
+      interactive: false,
+      knownWords: new Set(["zh:牧者"]),
+    }),
+  );
+  expect(html).toContain("text-decoration-line:underline");
+  expect(html).toContain("color:#4C6244");
+  expect(html.replace(/<[^>]*>/g, "")).toBe(verse.en + verse.zh);
+});

@@ -29,19 +29,13 @@ import {
 } from "../../shared/ui";
 import { fonts } from "../../shared/theme";
 import { useTheme } from "../../shared/theme-context";
+import { useNow } from "../../shared/useNow";
 import { lookupOffline } from "../../data/dictionary";
-import {
-  dueWords,
-  normalizeWord,
-  matchesSavedContext,
-  selectVocabularyWords,
-} from "../../domain/vocabulary";
+import { normalizeWord, selectVocabularyWords } from "../../domain/vocabulary";
 import { WordDialog, type WordSelection } from "./WordDialog";
-import { useAudio } from "../audio/AudioProvider";
-import { chapterTracks } from "../audio/catalog";
-import { getChapterRecording } from "../../data/audio-repository";
-import { isVerseMissing } from "../../domain/scripture-audio";
-import { bibleRepository } from "../../data/bible-repository";
+import { useSavedWordAudio } from "./useSavedWordAudio";
+import { formatStudyDate } from "./study-date";
+import { getStudyPlan } from "../../domain/word-study";
 import type { VocabularyWord } from "../../domain/models";
 
 export function VocabularyScreen() {
@@ -50,9 +44,8 @@ export function VocabularyScreen() {
     { width } = useWindowDimensions();
   const mobile = width < 760;
   const words = useAppStore((s) => s.words),
-    primaryLocale = useAppStore((s) => s.primaryLocale),
-    notify = useAppStore((s) => s.notify);
-  const audio = useAudio();
+    reviews = useAppStore((s) => s.reviews);
+  const playContext = useSavedWordAudio();
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState<"all" | "due" | "learned">("all");
   const [selection, setSelection] = useState<WordSelection | null>(null),
@@ -68,62 +61,26 @@ export function VocabularyScreen() {
   }
   const [sort, setSort] = useState<"recent" | "az">("recent"),
     [remove, setRemove] = useState<VocabularyWord | null>(null);
-  const due = dueWords(words).length,
+  const now = useNow();
+  const plan = useMemo(
+    () => getStudyPlan(words, reviews, Number.MAX_SAFE_INTEGER, now),
+    [words, reviews, now],
+  );
+  const ready = new Set(plan.review.map(({ id }) => id));
+  const notStarted = new Set(plan.newWords.map(({ id }) => id));
+  const due = ready.size,
     learned = words.filter((w) => w.repetitions >= 3).length;
   const visibleWords = useMemo(
-    () => selectVocabularyWords(words, filter, query, sort),
-    [words, filter, query, sort],
-  );
-  function playContext(word: VocabularyWord) {
-    const match = /^(.*?)\s+(\d+):(\d+)$/.exec(word.reference);
-    const book = match
-      ? bibleRepository
-          .listBooks()
-          .find((b) => b.en.toLowerCase() === match[1].toLowerCase())
-      : null;
-    if (book && match) {
-      const current = bibleRepository
-        .getChapter(book.id, +match[2])
-        .find((v) => v.number === +match[3]);
-      if (!matchesSavedContext(word.context, current?.en ?? "")) {
-        notify(
-          bi(
-            "译本已更新，已保留这条笔记的原句；当前录音与原句不同，暂不播放。",
-            "Your saved sentence is preserved. The translation has changed, so the current audio would not match it.",
-          ),
-        );
-        return;
-      }
-      if (
-        isVerseMissing(
-          getChapterRecording(book.id, +match[2], primaryLocale),
-          +match[3],
-        )
-      ) {
-        notify(
-          bi(
-            "原录音未朗读本节",
-            "This verse is not narrated in the source recording.",
-          ),
-        );
-        return;
-      }
-      const tracks = chapterTracks(book.id, +match[2], primaryLocale);
-      const index = tracks.findIndex(
-        (t) => t.verse === +match[3] || t.coveredVerses?.includes(+match[3]),
-      );
-      if (index >= 0) {
-        audio.playQueue(tracks, index, "verse");
-        return;
-      }
-    }
-    notify(
-      bi(
-        "这条笔记的原句录音尚未通过定位核对，可到读经页整章聆听。",
-        "This sentence has no verified verse timing yet. Listen to the chapter on the reading page.",
+    () =>
+      selectVocabularyWords(
+        filter === "due" ? plan.review : words,
+        filter,
+        query,
+        sort,
+        now,
       ),
-    );
-  }
+    [words, plan.review, filter, query, sort, now],
+  );
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -287,7 +244,7 @@ export function VocabularyScreen() {
             </View>
           ) : (
             visibleWords.map((word) => {
-              const isDue = new Date(word.dueAt) <= new Date();
+              const isDue = ready.has(word.id);
               const definition = lookupOffline(word.word, word.language);
               return (
                 <View
@@ -350,13 +307,16 @@ export function VocabularyScreen() {
                                 fontSize: 13,
                               }}
                             >
-                              {isDue
-                                ? bi("等待回顾", "Ready to review")
-                                : bi("下次 ", "Next: ") +
-                                  new Date(word.dueAt).toLocaleDateString(
-                                    locale === "zh" ? "zh-CN" : "en-US",
-                                    { month: "short", day: "numeric" },
-                                  )}
+                              {notStarted.has(word.id)
+                                ? bi("尚未学习", "Not studied")
+                                : isDue
+                                  ? bi("等待回顾", "Ready to review")
+                                  : bi("下次 ", "Next: ") +
+                                    formatStudyDate(
+                                      new Date(word.dueAt),
+                                      locale,
+                                      "date",
+                                    )}
                             </Txt>
                           </View>
                         </View>
@@ -472,6 +432,7 @@ export function VocabularyScreen() {
         </Pressable>
       </View>
       <WordDialog
+        showMemory
         selection={selection}
         onClose={() => setSelection(null)}
         onSaved={manualLookup ? () => setNewWord("") : undefined}

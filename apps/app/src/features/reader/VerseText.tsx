@@ -35,6 +35,46 @@ interface VerseTextProps {
   onWord: (word: string, language: string, context: string) => void;
 }
 
+const knownWordsByLanguageCache = new WeakMap<
+  ReadonlySet<string>,
+  Map<string, string[]>
+>();
+const maxSubstringCheckWords = 64;
+
+function knownWordsForLanguage(
+  knownWords: ReadonlySet<string>,
+  language: string,
+): readonly string[] | undefined {
+  let byLanguage = knownWordsByLanguageCache.get(knownWords);
+  if (!byLanguage) {
+    byLanguage = new Map<string, string[]>();
+    for (const id of knownWords) {
+      const separator = id.indexOf(":");
+      const lang = separator === -1 ? "en" : id.slice(0, separator);
+      const word = separator === -1 ? id : id.slice(separator + 1);
+      if (!word) continue;
+      const list = byLanguage.get(lang);
+      if (list) list.push(word);
+      else byLanguage.set(lang, [word]);
+    }
+    knownWordsByLanguageCache.set(knownWords, byLanguage);
+  }
+  return byLanguage.get(language);
+}
+
+function hasPotentialKnownWord(
+  text: string,
+  language: string,
+  knownWords: ReadonlySet<string>,
+): boolean {
+  if (!knownWords.size || !text) return false;
+  const words = knownWordsForLanguage(knownWords, language);
+  if (!words?.length) return false;
+  if (words.length > maxSubstringCheckWords) return true;
+  const normalized = text.normalize("NFC").toLowerCase();
+  return words.some((word) => normalized.includes(word));
+}
+
 export function VerseText({
   verse: v,
   chapter,
@@ -70,7 +110,8 @@ export function VerseText({
         version,
         text,
         tokens:
-          interactive || knownWords.size
+          interactive ||
+          hasPotentialKnownWord(text, version.language, knownWords)
             ? tokenizeScriptureWords(text, version.language)
             : [],
       };

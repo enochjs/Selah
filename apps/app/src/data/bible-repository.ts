@@ -18,6 +18,7 @@ export interface BibleRepository {
   }[];
 }
 const books = data as Book[];
+const booksById = new Map(books.map((book) => [book.id, book]));
 const thaiBooks: Record<
   string,
   ReadonlyArray<Readonly<Partial<Record<number, string>>>>
@@ -26,7 +27,7 @@ const chaptersWithThai = new Map<Verse[], Verse[]>();
 
 export const bibleRepository: BibleRepository = {
   listBooks: () => books,
-  getBook: (id) => books.find((b) => b.id === id) ?? books[18],
+  getBook: (id) => booksById.get(id) ?? books[18],
   getChapter(id, chapter) {
     const book = this.getBook(id);
     const verses = book.chapters[chapter - 1];

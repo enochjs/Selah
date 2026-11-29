@@ -3,7 +3,12 @@ import {
   type ThemePreference,
 } from "../domain/appearance";
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
+import {
+  persist,
+  createJSONStorage,
+  type PersistStorage,
+  type StorageValue,
+} from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   defaultReadingFontSize,
@@ -30,6 +35,23 @@ import {
   vocabularyWordId,
   scheduleReview,
 } from "../domain/vocabulary";
+import {
+  advanceSpelling,
+  advanceStudy,
+  canSpell,
+  createStudySession,
+  getStudyPlan,
+  gradeStudy,
+  removeFromStudy,
+  revealStudy,
+  startSpelling,
+  STUDY_BATCH_SIZE,
+  submitSpelling,
+  type RecallMode,
+  type SpellingRecord,
+  type StudyMode,
+  type StudySession,
+} from "../domain/word-study";
 import {
   rememberReadingPosition,
   type ReadingPosition,
@@ -69,6 +91,11 @@ interface AppState {
   dailyGoal: number;
   words: VocabularyWord[];
   reviews: ReviewRecord[];
+  activeStudyMode: StudyMode | null;
+  setActiveStudyMode: (mode: StudyMode | null) => void;
+  studySessions: Record<StudyMode, StudySession | null>;
+  spellingAttempts: SpellingRecord[];
+  pendingSpellingIds: string[];
   bookmarks: string[];
   readChapters: Record<string, string[]>;
   songs: CustomSong[];
@@ -120,6 +147,14 @@ interface AppState {
   updateMeaning: (id: string, meaning: string) => void;
   updateWordDetails: (id: string, meaning: string, note: string) => void;
   reviewWord: (id: string, rating: ReviewRating) => void;
+  startStudy: (mode: StudyMode) => boolean;
+  advanceStudy: (mode: RecallMode, cursor: number) => void;
+  revealStudy: (mode: RecallMode, cursor: number) => void;
+  gradeStudy: (mode: RecallMode, cursor: number, rating: ReviewRating) => void;
+  startSpelling: (mode: RecallMode, choice: "missed" | "all") => void;
+  submitSpelling: (mode: StudyMode, turn: number, input: string) => void;
+  advanceSpelling: (mode: StudyMode, turn: number) => void;
+  finishStudy: (mode: StudyMode, later?: boolean) => void;
   toggleBookmark: (key: string) => void;
   addSong: (song: CustomSong) => void;
   removeSong: (id: string) => void;
@@ -133,6 +168,26 @@ interface AppState {
   movePlaylistHymn: (id: string, hymnId: string, direction: -1 | 1) => void;
   notify: (message: string | null, action?: AppState["toastAction"]) => void;
 }
+
+function recordRecall(state: AppState, id: string, rating: ReviewRating) {
+  const word = state.words.find((item) => item.id === id);
+  if (!word) return state;
+  const now = new Date();
+  const updated = scheduleReview(word, rating, now, state.reviews);
+  return {
+    words: state.words.map((item) => (item.id === id ? updated : item)),
+    reviews: [
+      ...state.reviews,
+      {
+        wordId: id,
+        rating,
+        at: updated.memory?.lastReview ?? now.toISOString(),
+      },
+    ].slice(-5000),
+  };
+}
+
+const studyModes = ["learn", "review", "spelling"] as const;
 const seedWords = () => [
   createWord(
     "shepherd",
@@ -153,6 +208,60 @@ const seedWords = () => [
     "Out of his fullness we have all received grace in place of grace already given.",
   ),
 ];
+type PersistedAppState = Omit<
+  AppState,
+  | "hydrated"
+  | "toast"
+  | "toastAction"
+  | "readingRequest"
+  | "followingNarration"
+  | "readerChromeHidden"
+  | "activeStudyMode"
+>;
+
+function shallowEqualRecord(
+  left: Record<string, unknown>,
+  right: Record<string, unknown>,
+) {
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  for (const key of keys)
+    if (!Object.is(left[key], right[key])) return false;
+  return true;
+}
+
+function createDeduplicatedAppStorage(): PersistStorage<PersistedAppState> | undefined {
+  const base = createJSONStorage<PersistedAppState>(() => AsyncStorage);
+  if (!base) return undefined;
+  let lastWritten: {
+    name: string;
+    version: number | undefined;
+    state: Record<string, unknown>;
+  } | null = null;
+  return {
+    getItem: (name) => {
+      lastWritten = null;
+      return base.getItem(name);
+    },
+    setItem: (name, value: StorageValue<PersistedAppState>) => {
+      const nextState = value.state as unknown as Record<string, unknown>;
+      if (
+        lastWritten &&
+        lastWritten.name === name &&
+        lastWritten.version === value.version &&
+        shallowEqualRecord(lastWritten.state, nextState)
+      )
+        return;
+      lastWritten = { name, version: value.version, state: nextState };
+      return base.setItem(name, value);
+    },
+    removeItem: (name) => {
+      lastWritten = null;
+      return base.removeItem(name);
+    },
+  };
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -177,6 +286,11 @@ export const useAppStore = create<AppState>()(
       dailyGoal: 10,
       words: seedWords(),
       reviews: [],
+      activeStudyMode: null,
+      setActiveStudyMode: (activeStudyMode) => set({ activeStudyMode }),
+      studySessions: { learn: null, review: null, spelling: null },
+      spellingAttempts: [],
+      pendingSpellingIds: [],
       bookmarks: [],
       readChapters: {},
       songs: [],
@@ -295,7 +409,20 @@ export const useAppStore = create<AppState>()(
         return true;
       },
       removeWord: (id) =>
-        set((s) => ({ words: s.words.filter((w) => w.id !== id) })),
+        set((s) => {
+          const studySessions = { ...s.studySessions };
+          for (const mode of studyModes) {
+            const session = studySessions[mode];
+            if (session) studySessions[mode] = removeFromStudy(session, id);
+          }
+          return {
+            words: s.words.filter((w) => w.id !== id),
+            studySessions,
+            pendingSpellingIds: s.pendingSpellingIds.filter(
+              (wordId) => wordId !== id,
+            ),
+          };
+        }),
       updateMeaning: (id, meaning) =>
         set((s) => ({
           words: s.words.map((w) => (w.id === id ? { ...w, meaning } : w)),
@@ -308,16 +435,170 @@ export const useAppStore = create<AppState>()(
               : word,
           ),
         })),
-      reviewWord: (id, rating) =>
-        set((s) => ({
-          words: s.words.map((w) =>
-            w.id === id ? scheduleReview(w, rating) : w,
-          ),
-          reviews: [
-            ...s.reviews,
-            { wordId: id, rating, at: new Date().toISOString() },
-          ].slice(-5000),
-        })),
+      reviewWord: (id, rating) => set((s) => recordRecall(s, id, rating)),
+      startStudy: (mode) => {
+        const state = get();
+        if (state.studySessions[mode]) return true;
+        let session: StudySession;
+        if (mode === "spelling") {
+          const ids = state.pendingSpellingIds.slice(0, STUDY_BATCH_SIZE);
+          if (!ids.length) return false;
+          session = {
+            steps: [],
+            cursor: 0,
+            ratings: {},
+            revealed: false,
+            spelling: startSpelling(ids),
+          };
+        } else {
+          const plan = getStudyPlan(
+            state.words,
+            state.reviews,
+            state.dailyGoal,
+          );
+          const words = (mode === "learn" ? plan.newWords : plan.review).slice(
+            0,
+            STUDY_BATCH_SIZE,
+          );
+          if (!words.length) return false;
+          session = createStudySession(mode, words);
+        }
+        set({ studySessions: { ...state.studySessions, [mode]: session } });
+        return true;
+      },
+      advanceStudy: (mode, cursor) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          if (!session) return s;
+          const next = advanceStudy(session, cursor);
+          return next === session
+            ? s
+            : { studySessions: { ...s.studySessions, [mode]: next } };
+        }),
+      revealStudy: (mode, cursor) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          if (!session) return s;
+          const next = revealStudy(session, cursor);
+          return next === session
+            ? s
+            : { studySessions: { ...s.studySessions, [mode]: next } };
+        }),
+      gradeStudy: (mode, cursor, rating) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          const step = session?.steps[cursor];
+          if (!session || !step) return s;
+          const next = gradeStudy(session, cursor, rating);
+          if (next === session) return s;
+          return {
+            ...recordRecall(s, step.wordId, rating),
+            studySessions: { ...s.studySessions, [mode]: next },
+          };
+        }),
+      startSpelling: (mode, choice) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          if (
+            !session ||
+            session.spelling ||
+            session.cursor < session.steps.length
+          )
+            return s;
+          const ids = Object.entries(session.ratings)
+            .filter(([, rating]) => choice === "all" || rating === "again")
+            .map(([id]) => id);
+          const available = new Set(
+            s.words.filter(canSpell).map((word) => word.id),
+          );
+          const queue = ids.filter((id) => available.has(id));
+          if (!queue.length) return s;
+          return {
+            studySessions: {
+              ...s.studySessions,
+              [mode]: { ...session, spelling: startSpelling(queue) },
+            },
+          };
+        }),
+      submitSpelling: (mode, turn, input) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          const spelling = session?.spelling;
+          const word = s.words.find(({ id }) => id === spelling?.queue[0]);
+          if (!session || !spelling || !word || spelling.turn !== turn)
+            return s;
+          const next = submitSpelling(spelling, word.id, word.word, input);
+          if (!next.feedback || next === spelling) return s;
+          return {
+            studySessions: {
+              ...s.studySessions,
+              [mode]: { ...session, spelling: next },
+            },
+            spellingAttempts: [
+              ...s.spellingAttempts,
+              {
+                wordId: word.id,
+                at: new Date().toISOString(),
+                status: next.feedback.status,
+              },
+            ].slice(-5000),
+          };
+        }),
+      advanceSpelling: (mode, turn) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          const spelling = session?.spelling;
+          const id = spelling?.queue[0];
+          if (!session || !spelling || !id || spelling.turn !== turn) return s;
+          const next = advanceSpelling(spelling, id);
+          if (next === spelling) return s;
+          const pendingSpellingIds = next.deferred.includes(id)
+            ? [...new Set([...s.pendingSpellingIds, id])]
+            : next.mastered.includes(id)
+              ? s.pendingSpellingIds.filter((wordId) => wordId !== id)
+              : s.pendingSpellingIds;
+          return {
+            pendingSpellingIds,
+            studySessions: {
+              ...s.studySessions,
+              [mode]: { ...session, spelling: next },
+            },
+          };
+        }),
+      finishStudy: (mode, later) =>
+        set((s) => {
+          const session = s.studySessions[mode];
+          if (
+            !session ||
+            session.cursor < session.steps.length ||
+            (!later && session.spelling?.queue.length)
+          )
+            return s;
+          const spelling = session.spelling;
+          const confirmed =
+            spelling?.feedback?.status === "independent"
+              ? spelling.queue[0]
+              : null;
+          const missed = !later
+            ? []
+            : spelling
+              ? spelling.queue.filter((id) => id !== confirmed)
+              : s.words
+                  .filter(
+                    (word) =>
+                      canSpell(word) && session.ratings[word.id] === "again",
+                  )
+                  .map((word) => word.id);
+          return {
+            studySessions: { ...s.studySessions, [mode]: null },
+            pendingSpellingIds: [
+              ...new Set([
+                ...s.pendingSpellingIds.filter((id) => id !== confirmed),
+                ...missed,
+              ]),
+            ],
+          };
+        }),
       toggleBookmark: (key) =>
         set((s) => ({
           bookmarks: s.bookmarks.includes(key)
@@ -407,7 +688,7 @@ export const useAppStore = create<AppState>()(
     {
       name: "selah-library-v1",
       version: 1,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createDeduplicatedAppStorage(),
       partialize: ({
         hydrated,
         toast,
@@ -415,6 +696,7 @@ export const useAppStore = create<AppState>()(
         readingRequest,
         followingNarration,
         readerChromeHidden,
+        activeStudyMode,
         ...state
       }) => state,
       merge: (persisted, current) => {
@@ -468,6 +750,7 @@ export const useAppStore = create<AppState>()(
           readingRequest: null,
           followingNarration: false,
           readerChromeHidden: false,
+          activeStudyMode: null,
           readingPosition,
           recentReadings: saved.recentReadings?.slice(0, 6) ?? [
             readingPosition,

@@ -3,7 +3,6 @@ import {
   createWord,
   scheduleReview,
   dueWords,
-  dailyQueue,
   forecast,
   normalizeWord,
 } from "../src/domain/vocabulary";
@@ -26,18 +25,17 @@ describe("Spaced repetition", () => {
     expect(dueWords([word], now)).toHaveLength(1);
     expect(word.repetitions).toBe(0);
   });
-  it("good recall schedules 1 day, then 6 days, then a growing interval", () => {
+  it("successful FSRS recalls grow the interval", () => {
     const first = scheduleReview(
-      createWord("grace", "恩典", "John 1:16", "", now),
+      createWord("grace", "恩典", "", "", now),
       "good",
       now,
     );
-    expect(first.interval).toBe(1);
-    expect(first.dueAt).toBe("2026-10-21T08:00:00.000Z");
     const second = scheduleReview(first, "good", new Date(first.dueAt));
-    expect(second.interval).toBe(6);
     const third = scheduleReview(second, "good", new Date(second.dueAt));
-    expect(third.interval).toBeGreaterThan(6);
+    expect(first.interval).toBeGreaterThan(0);
+    expect(second.interval).toBeGreaterThan(first.interval);
+    expect(third.interval).toBeGreaterThan(second.interval);
   });
   it("forgotten words reset and return in ten minutes", () => {
     const word = {
@@ -49,19 +47,6 @@ describe("Spaced repetition", () => {
     expect(result.repetitions).toBe(0);
     expect(result.dueAt).toBe("2026-10-20T08:10:00.000Z");
     expect(word.repetitions).toBe(5);
-  });
-  it("respects daily limit and excludes future cards", () => {
-    const words = Array.from({ length: 8 }, (_, n) =>
-      createWord(`word${n}`, "", "", "", now),
-    );
-    words.push({
-      ...createWord("future", "", "", "", now),
-      dueAt: "2030-01-01T00:00:00Z",
-    });
-    expect(dailyQueue(words, 5, now)).toHaveLength(5);
-    expect(dailyQueue(words, 5, now).some((w) => w.word === "future")).toBe(
-      false,
-    );
   });
   it("forecast includes overdue cards in today and future cards on their local day", () => {
     const overdue = {

@@ -60,8 +60,22 @@ export interface VocabularyWord {
   repetitions: number;
   interval: number;
   ease: number;
+  firstReviewedAt?: string;
+  memory?: WordMemory;
+}
+export interface WordMemory {
+  stability: number;
+  difficulty: number;
+  state: 0 | 1 | 2 | 3;
+  lastReview: string;
+  elapsedDays: number;
+  scheduledDays: number;
+  learningSteps: number;
+  reviews: number;
+  lapses: number;
 }
 export interface AudioTrack {
+  versePreview?: true;
   hymn?: PublishedHymn;
   id: string;
   title: string;

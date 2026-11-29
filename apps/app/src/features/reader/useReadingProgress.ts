@@ -1,4 +1,5 @@
 import {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -28,8 +29,13 @@ export function useReadingProgress(
       : null,
   );
   const focused = useRef(false);
+  const mounted = useRef(false);
   const active = useRef(AppState.currentState === "active");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wordWindowTask = useRef<{
+    kind: "frame" | "timeout";
+    id: number | ReturnType<typeof setTimeout>;
+  } | null>(null);
   const isCurrentChapter = useCallback(() => {
     const state = useAppStore.getState();
     return state.bookId === bookId && state.chapter === chapter;
@@ -49,15 +55,36 @@ export function useReadingProgress(
       topInset,
     );
   });
-  const [wordWindow, setWordWindow] = useState(() => viewport.wordWindow());
-  const refreshWordWindow = useCallback(() => {
+  // Render plain verse text on the initial frame, then attach per-word long-press
+  // spans in a transition after paint so opening or jumping chapters stays crisp.
+  const [wordWindow, setWordWindow] = useState<{ first: number; last: number }>(
+    { first: 0, last: -1 },
+  );
+  const applyWordWindow = useCallback(() => {
+    wordWindowTask.current = null;
+    if (!mounted.current) return;
     const next = viewport.wordWindow();
-    setWordWindow((previous) =>
-      previous.first === next.first && previous.last === next.last
-        ? previous
-        : next,
-    );
+    startTransition(() => {
+      setWordWindow((previous) =>
+        previous.first === next.first && previous.last === next.last
+          ? previous
+          : next,
+      );
+    });
   }, [viewport]);
+  const refreshWordWindow = useCallback(() => {
+    if (!mounted.current || wordWindowTask.current !== null) return;
+    if (typeof requestAnimationFrame === "function")
+      wordWindowTask.current = {
+        kind: "frame",
+        id: requestAnimationFrame(applyWordWindow),
+      };
+    else
+      wordWindowTask.current = {
+        kind: "timeout",
+        id: setTimeout(applyWordWindow, 0),
+      };
+  }, [applyWordWindow]);
 
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -106,15 +133,27 @@ export function useReadingProgress(
   );
 
   useEffect(() => {
+    mounted.current = true;
+    refreshWordWindow();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") flush();
       active.current = state === "active";
     });
     return () => {
+      mounted.current = false;
       subscription.remove();
       if (timer.current) clearTimeout(timer.current);
+      if (wordWindowTask.current) {
+        if (
+          wordWindowTask.current.kind === "frame" &&
+          typeof cancelAnimationFrame === "function"
+        )
+          cancelAnimationFrame(wordWindowTask.current.id as number);
+        else clearTimeout(wordWindowTask.current.id);
+        wordWindowTask.current = null;
+      }
     };
-  }, [flush]);
+  }, [flush, refreshWordWindow]);
 
   const isForeground = useCallback(
     () => focused.current && active.current && isCurrentChapter(),

@@ -3,8 +3,17 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { draw, press, resetUI, ui } from "./helpers/learning-ui";
 import { useAppStore } from "../src/state/app-store";
 import { ReviewScreen } from "../src/features/review/ReviewScreen";
-import { reviewQueue } from "../src/domain/vocabulary";
+
 const render = () => draw(React.createElement(ReviewScreen));
+const state = () => useAppStore.getState();
+const wordAt = () =>
+  state().studySessions.review?.steps[state().studySessions.review!.cursor]
+    ?.wordId;
+const choose = (label: string) => {
+  render();
+  press(label);
+};
+
 beforeEach(() => {
   resetUI();
   vi.useFakeTimers();
@@ -14,117 +23,124 @@ beforeEach(() => {
     true,
   );
   for (const word of ["family", "grace"])
-    useAppStore
-      .getState()
-      .addWord(word, "释义", "Exodus 1:1", "A long saved sentence");
+    state().addWord(word, "收藏的释义", "Exodus 1:1", "A long saved sentence");
 });
 afterEach(() => vi.useRealTimers());
+
+function markDue() {
+  useAppStore.setState({
+    words: state().words.map((word) => ({ ...word, repetitions: 2 })),
+  });
+}
+
 it.each([
-  ["zh", "2 个单词待回顾"],
-  ["en", "2 words to review"],
-])("shows a concise localized queue count in %s", (locale, count) => {
-  ui.locale = locale;
-  const html = render();
-  expect(html).toContain(count);
-  for (const decoration of [
-    "YOUR NEXT SEVEN DAYS",
-    "STEADY, NOT HURRIED.",
-    "LOOK HOW FAR YOU’VE GROWN",
-  ])
-    expect(html).not.toContain(decoration);
-});
-it("keeps the revealed mobile word header compact with meaning before the saved context", () => {
+  ["zh", "到期复习", "复习到期词", "学新词"],
+  ["en", "Due for review", "Review due words", "Learn new words"],
+])(
+  "separates old reviews and new study in %s",
+  (locale, due, reviewButton, learnButton) => {
+    ui.locale = locale;
+    useAppStore.setState({
+      words: state().words.map((word, index) =>
+        index === 0 ? { ...word, repetitions: 2 } : word,
+      ),
+    });
+    expect(render()).toContain(due);
+    expect(ui.actions.some(({ label }) => label === reviewButton)).toBe(true);
+    expect(ui.actions.some(({ label }) => label === learnButton)).toBe(true);
+  },
+);
+
+it("shows the saved definition before the passage and keeps grades outside the narrow scroller", () => {
   ui.width = 320;
   ui.height = 568;
-  render();
-  press("开始今日回顾");
+  markDue();
+  choose("复习到期词");
   expect(render()).toContain('data-pronunciation="full"');
   press("揭晓释义");
   const html = render();
   expect(html).toContain('data-pronunciation="compact"');
-  expect(html.indexOf("家庭")).toBeLessThan(
+  expect(html.indexOf("收藏的释义")).toBeLessThan(
     html.indexOf("A long saved sentence"),
   );
-  expect(ui.scrolls.some((s) => s.includes("家庭"))).toBe(true);
   expect(ui.scrolls.every((s) => !s.includes("10 分钟后"))).toBe(true);
 });
-it("preserves the full desktop pronunciation layout after revealing", () => {
-  ui.width = 1440;
-  render();
-  press("开始今日回顾");
-  render();
-  press("揭晓释义");
-  expect(render()).toContain('data-pronunciation="full"');
-});
-it("uses the localized completion heading without a duplicate English eyebrow", () => {
-  render();
-  press("开始今日回顾");
-  for (let i = 0; i < 2; i++) {
-    render();
-    press("揭晓释义");
-    render();
-    press("记得");
-  }
-  const html = render();
-  expect(html).toContain("今天的你，又生长了一点。");
-  expect(html).not.toContain("A LITTLE MORE ROOTED.");
-});
-it.each(["忘记了", "有点困难", "记得", "很轻松"])(
-  "reveals then grades %s using the original store and advances",
+
+it.each(["忘记了", "勉强想起", "记得", "很轻松"] as const)(
+  "rates %s once and advances",
   (rating) => {
-    render();
-    const queue = reviewQueue(useAppStore.getState().words, [], 10, new Date());
-    press("开始今日回顾");
-    let html = render();
-    expect(html).not.toContain("单词回顾");
+    markDue();
+    choose("复习到期词");
+    const id = wordAt();
+    expect(render()).not.toContain("收藏的释义");
     expect(ui.actions.some((a) => a.label === rating)).toBe(false);
-    press("揭晓释义");
-    html = render();
-    expect(ui.scrolls.every((s) => !s.includes("10 分钟后"))).toBe(true);
+    choose("揭晓释义");
+    render();
     press(rating);
-    render();
-    expect(useAppStore.getState().reviews).toHaveLength(1);
-    expect(useAppStore.getState().reviews[0]).toMatchObject({
-      wordId: queue[0].id,
-      rating: {
-        忘记了: "again",
-        有点困难: "hard",
-        记得: "good",
-        很轻松: "easy",
-      }[rating],
-    });
-    expect(render()).toContain(queue[1].word);
-    expect(ui.actions.some((a) => a.label === "揭晓释义")).toBe(true);
+    press(rating);
+    expect(state().reviews).toMatchObject([
+      {
+        wordId: id,
+        rating: {
+          忘记了: "again",
+          勉强想起: "hard",
+          记得: "good",
+          很轻松: "easy",
+        }[rating],
+      },
+    ]);
+    expect(wordAt()).not.toBe(id);
+    expect(render()).not.toContain("收藏的释义");
   },
 );
-it("exits without recording a review", () => {
-  render();
-  press("开始今日回顾");
-  render();
-  press("退出本次回顾");
-  expect(render()).toContain("单词回顾");
-  expect(useAppStore.getState().reviews).toHaveLength(0);
+
+it("resumes a revealed card after leaving and rehydrating without recording a grade", () => {
+  markDue();
+  choose("复习到期词");
+  const id = wordAt();
+  choose("揭晓释义");
+  choose("返回今日记忆");
+  expect(state().reviews).toHaveLength(0);
+  const options = useAppStore.persist.getOptions();
+  const stored = JSON.parse(JSON.stringify(options.partialize!(state())));
+  useAppStore.setState(
+    options.merge!(stored, useAppStore.getInitialState()),
+    true,
+  );
+  choose("继续复习");
+  expect(wordAt()).toBe(id);
+  expect(render()).toContain("收藏的释义");
+  expect(state().reviews).toHaveLength(0);
 });
-it.each(["loading", "error", "missing", "found"] as const)(
-  "keeps all ratings outside the scroller with %s definitions and long notes",
-  (status) => {
-    ui.lookupStatus = status;
-    ui.meaning = "Long definition ".repeat(80);
-    useAppStore.setState({
-      words: useAppStore
-        .getState()
-        .words.map((word) => ({ ...word, note: "Personal note ".repeat(80) })),
-    });
-    render();
-    press("开始今日回顾");
-    render();
-    press("揭晓释义");
-    render();
-    for (const label of ["忘记了", "有点困难", "记得", "很轻松"])
-      expect(ui.actions.some((a) => a.label === label)).toBe(true);
-    expect(ui.scrolls.every((s) => !s.includes("10 分钟后"))).toBe(true);
-    expect(ui.scrolls.some((s) => s.includes("Personal note"))).toBe(true);
-    press("记得");
-    expect(useAppStore.getState().reviews).toHaveLength(1);
-  },
-);
+
+it("shows initial exposures, then tests recall, then offers all or only missed spellings", () => {
+  choose("学新词");
+  expect(render()).toContain("认识新词");
+  expect(render()).toContain("收藏的释义");
+  choose("继续");
+  choose("继续");
+  expect(render()).toContain("回忆新词");
+  expect(render()).not.toContain("收藏的释义");
+  choose("揭晓释义");
+  choose("忘记了");
+  choose("揭晓释义");
+  choose("记得");
+  expect(render()).toContain("想起 1 词 · 忘记 1 词");
+  expect(ui.actions.map(({ label }) => label)).toContain("拼全部 · 2 词");
+  press("拼本轮错词 · 1 词");
+  ui.cells = [];
+  render();
+  const input = ui.inputs.find(
+    (item) => item.accessibilityLabel === "输入英文单词",
+  )!;
+  expect(input).toBeDefined();
+  input.onChangeText("wrong");
+  choose("核对拼写");
+  expect(render()).toContain("你的答案");
+  expect(state().spellingAttempts).toMatchObject([{ status: "wrong" }]);
+  expect(state().reviews).toHaveLength(2);
+  choose("稍后");
+  expect(state().studySessions.learn).toBeNull();
+  expect(state().pendingSpellingIds).toHaveLength(1);
+  expect(render()).toContain("重练拼写 · 1 词");
+});

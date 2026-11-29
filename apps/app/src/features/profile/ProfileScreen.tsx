@@ -12,7 +12,7 @@ import {
   Sprout,
   type LucideIcon,
 } from "lucide-react-native";
-import { dueWords } from "../../domain/vocabulary";
+import { getStudyPlan } from "../../domain/word-study";
 import { useAppStore } from "../../state/app-store";
 import { useI18n } from "../../shared/i18n";
 import { ShellActionsContext } from "../../shared/shell-actions-context";
@@ -24,9 +24,10 @@ export function ProfileScreen() {
   const { colors: c } = useTheme();
   const { bi } = useI18n();
   const words = useAppStore((s) => s.words);
+  const reviews = useAppStore((s) => s.reviews);
   const bookmarks = useAppStore((s) => s.bookmarks);
   const { openBookmarks } = useContext(ShellActionsContext);
-  const due = dueWords(words).length;
+  const due = getStudyPlan(words, reviews, 0).review.length;
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -54,7 +55,7 @@ export function ProfileScreen() {
               `已收藏 ${words.length} 个单词 · 待复习 ${due} 个`,
               `${words.length} saved words · ${due} due for review`,
             )}
-            onPress={() => router.push("/vocabulary")}
+            onPress={() => router.push("/review")}
             first
           />
           <ProfileRow

@@ -20,18 +20,18 @@ export function VocabularyTabs({
   const { bi } = useI18n();
   const tabs = [
     {
+      id: "review",
+      path: "/review",
+      label: bi("今日记忆", "Today"),
+      icon: CalendarDays,
+      count: dueCount,
+    },
+    {
       id: "words",
       path: "/vocabulary",
       label: bi("生词本", "Word list"),
       icon: BookMarked,
       count: wordsCount,
-    },
-    {
-      id: "review",
-      path: "/review",
-      label: bi("回顾", "Review"),
-      icon: CalendarDays,
-      count: dueCount,
     },
   ] as const;
   return (
@@ -65,8 +65,8 @@ export function VocabularyTabs({
               justifyContent: "center",
               gap: 8,
               minHeight: 44,
-              minWidth: 122,
-              paddingHorizontal: 16,
+              minWidth: 96,
+              paddingHorizontal: 11,
               borderRadius: 9,
               backgroundColor: active === id ? c.surface : "transparent",
               opacity: pressed ? 0.7 : 1,
@@ -82,9 +82,11 @@ export function VocabularyTabs({
             >
               {label}
             </Txt>
-            <Txt style={{ fontSize: typeScale.caption, color: c.textMuted }}>
-              {count}
-            </Txt>
+            {count > 0 && (
+              <Txt style={{ fontSize: typeScale.caption, color: c.textMuted }}>
+                {count}
+              </Txt>
+            )}
           </Pressable>
         ))}
       </View>

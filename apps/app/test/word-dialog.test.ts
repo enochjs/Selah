@@ -2,6 +2,13 @@ import React, { type PropsWithChildren, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
+vi.mock("react-native-svg", () => ({
+  default: () => null,
+  Circle: () => null,
+  Line: () => null,
+  Path: () => null,
+}));
+
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: async () => null,

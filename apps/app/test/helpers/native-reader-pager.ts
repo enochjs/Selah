@@ -15,6 +15,9 @@ const context = vi.hoisted(() => ({
   cells: [] as unknown[],
   views: 0,
   effects: [] as (() => void | (() => void))[],
+  effectCursor: 0,
+  effectDependencies: [] as (readonly unknown[] | undefined)[],
+  effectCleanups: [] as (() => void)[],
   layouts: [] as (() => void | (() => void))[],
   layoutCursor: 0,
   layoutDependencies: [] as (readonly unknown[] | undefined)[],
@@ -45,8 +48,20 @@ vi.mock("react", async (original) => ({
     if (!(i in context.cells)) context.cells[i] = { current: initial };
     return context.cells[i];
   },
-  useEffect: (effect: () => void | (() => void)) => {
-    context.effects.push(effect);
+  useEffect: (
+    effect: () => void | (() => void),
+    dependencies?: readonly unknown[],
+  ) => {
+    const i = context.effectCursor++;
+    const previous = context.effectDependencies[i];
+    if (
+      !dependencies ||
+      !previous ||
+      dependencies.some((value, index) => !Object.is(value, previous[index]))
+    ) {
+      context.effectDependencies[i] = dependencies;
+      context.effects.push(effect);
+    }
   },
   useLayoutEffect: (
     effect: () => void | (() => void),
@@ -108,6 +123,7 @@ vi.mock("react-native-pager-view", () => ({
 import { ChapterPager } from "../../src/features/reader/ChapterPager.native";
 
 export function resetPager() {
+  context.effectCleanups.forEach((cleanup) => cleanup());
   context.nativeProps = null;
   context.setPage.mockReset();
   context.setPageWithoutAnimation.mockReset();
@@ -115,6 +131,9 @@ export function resetPager() {
   context.cells = [];
   context.views = 0;
   context.effects = [];
+  context.effectCursor = 0;
+  context.effectDependencies = [];
+  context.effectCleanups = [];
   context.layouts = [];
   context.layoutCursor = 0;
   context.layoutDependencies = [];
@@ -122,47 +141,33 @@ export function resetPager() {
   context.cleanups = [];
   context.dirty = false;
 }
-function rootGeneration() {
-  const root = context.cells[0];
-  return root && typeof root === "object" && "generation" in root
-    ? root.generation
-    : undefined;
-}
 export function drawPager(props: ChapterPagerProps) {
   const previousCells = context.cells.slice();
   const previousDependencies = context.layoutDependencies.slice();
+  const previousEffectDependencies = context.effectDependencies.slice();
   const previousNativeProps = context.nativeProps;
   const previousHandle = context.handle;
   const previousCleanups = context.cleanups.slice();
-  let generation = rootGeneration();
-  let replaced = false;
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
       context.cursor = 0;
       context.views = 0;
       context.layouts = [];
       context.layoutCursor = 0;
+      context.effects = [];
+      context.effectCursor = 0;
       context.dirty = false;
       const html = renderToStaticMarkup(
         React.createElement(ChapterPager, props),
       );
-      if (generation === undefined) generation = rootGeneration();
-      if (rootGeneration() !== generation) {
-        generation = rootGeneration();
-        context.cells.splice(1);
-        context.layoutDependencies = [];
-        replaced = true;
-        continue;
-      }
       if (context.dirty) continue; // React rerenders after a render-phase state update.
-      if (replaced) {
-        previousCleanups.forEach((cleanup) => cleanup());
-        context.cleanups = [];
-        replaced = false;
-      }
       context.layouts.forEach((effect) => {
         const cleanup = effect();
         if (cleanup) context.cleanups.push(cleanup);
+      });
+      context.effects.forEach((effect) => {
+        const cleanup = effect();
+        if (cleanup) context.effectCleanups.push(cleanup);
       });
       if (!context.dirty) return { html, views: context.views };
     }
@@ -170,6 +175,7 @@ export function drawPager(props: ChapterPagerProps) {
   } catch (error) {
     context.cells = previousCells;
     context.layoutDependencies = previousDependencies;
+    context.effectDependencies = previousEffectDependencies;
     context.nativeProps = previousNativeProps;
     context.handle = previousHandle;
     context.cleanups = previousCleanups;

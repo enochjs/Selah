@@ -11,7 +11,6 @@ import { ReaderScrollView } from "./ReaderScrollView";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bibleRepository } from "../../data/bible-repository";
 import { useAppStore } from "../../state/app-store";
-import { fonts } from "../../shared/theme";
 import { useTheme } from "../../shared/theme-context";
 import { Txt } from "../../shared/ui";
 import { useI18n } from "../../shared/i18n";
@@ -51,7 +50,7 @@ function ReaderPageContent({
   const mobile = width < 900;
   const insets = useSafeAreaInsets();
   const topInset = mobile ? readerToolbarHeight : 0;
-  const { bi, locale } = useI18n();
+  const { bi } = useI18n();
   const audio = useAudio();
   const preferences = useAppStore(
     useShallow((state) => ({
@@ -91,6 +90,7 @@ function ReaderPageContent({
   const recording = getChapterRecording(bookId, chapter, primaryLocale);
   const available = tracks.length > 0;
   const chapterOnlyAudio = tracks.length === 1 && tracks[0].verse === undefined;
+  const showAudioNotice = chapterOnlyAudio || !available;
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const followingNarration = useAppStore((s) => s.followingNarration);
   const narrationActive =
@@ -158,15 +158,6 @@ function ReaderPageContent({
     flush,
     preservePosition,
   ]);
-  const sectionTitle =
-    bookId === "psalms" && chapter === 23
-      ? bi("耶和华是我的牧者", "The Lord is my shepherd")
-      : bookId === "john" && chapter === 1
-        ? bi("道成了肉身", "The Word became flesh")
-        : bookId === "genesis" && chapter === 1
-          ? bi("起初，神创造天地", "In the beginning")
-          : null;
-
   return (
     <View
       style={{ flex: 1 }}
@@ -199,47 +190,30 @@ function ReaderPageContent({
             maxWidth: 760,
             width: "100%",
             alignSelf: "center",
-            paddingTop: mobile ? topInset + 4 : 20,
+            paddingTop: (mobile ? topInset + 4 : 20) + (showAudioNotice ? 0 : 8),
           }}
         >
-          <View
-            style={{
-              paddingVertical:
-                sectionTitle || chapterOnlyAudio || !available ? 10 : 4,
-              paddingLeft: mobile ? 20 : 24,
-              gap: 6,
-            }}
-          >
-            {sectionTitle && (
-              <Txt
-                style={{
-                  fontFamily: locale === "en" ? fonts.serif : fonts.regular,
-                  fontSize: mobile ? 20 : 24,
-                  lineHeight: mobile ? 30 : 36,
-                }}
-              >
-                {sectionTitle}
-              </Txt>
-            )}
-            {chapterOnlyAudio && (
-              <Txt style={{ color: c.textMuted, fontSize: 12, lineHeight: 18 }}>
-                {bi(
-                  "本章支持整章朗读，暂不支持逐节播放",
-                  "Full chapter audio available · verse playback unavailable",
-                )}
-              </Txt>
-            )}
-            {!available && (
-              <Txt
-                style={{ color: c.accentText, fontSize: 12, lineHeight: 18 }}
-              >
-                {bi(
-                  "音频暂不可用，仍可阅读经文",
-                  "Audio unavailable · you can keep reading",
-                )}
-              </Txt>
-            )}
-          </View>
+          {showAudioNotice && (
+            <Txt
+              style={{
+                paddingVertical: 10,
+                paddingHorizontal: mobile ? 20 : 24,
+                color: chapterOnlyAudio ? c.textMuted : c.accentText,
+                fontSize: 12,
+                lineHeight: 18,
+              }}
+            >
+              {chapterOnlyAudio
+                ? bi(
+                    "本章支持整章朗读，暂不支持逐节播放",
+                    "Full chapter audio available · verse playback unavailable",
+                  )
+                : bi(
+                    "音频暂不可用，仍可阅读经文",
+                    "Audio unavailable · you can keep reading",
+                  )}
+            </Txt>
+          )}
           {verses.map((verse) => {
             // Playback highlighting follows semantic track changes even when a
             // manual selection has disabled narration scrolling.

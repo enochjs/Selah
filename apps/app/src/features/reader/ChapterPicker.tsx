@@ -71,6 +71,7 @@ function ChapterPickerContent({
     setVisible(false);
   }
   function navigate(position: ReadingPosition) {
+    if (!visible) return;
     onBeforeNavigate?.();
     if (onNavigate) pendingPosition.current ??= position;
     else useAppStore.getState().openReadingPosition(position);
@@ -392,14 +393,16 @@ function PickerList({
   const contentHeight = useRef(0);
   const positioned = useRef(false);
   const book = bookId ? bibleRepository.getBook(bookId) : null;
-  const books = bibleRepository
-    .listBooks()
-    .filter((item) =>
-      query.trim()
-        ? item.en.toLowerCase().includes(query.trim().toLowerCase()) ||
-          item.zh.includes(query.trim())
-        : item.testament === testament,
-    );
+  const books = book
+    ? []
+    : bibleRepository
+        .listBooks()
+        .filter((item) =>
+          query.trim()
+            ? item.en.toLowerCase().includes(query.trim().toLowerCase()) ||
+              item.zh.includes(query.trim())
+            : item.testament === testament,
+        );
   function positionCurrent() {
     if (positioned.current || !viewportHeight.current || !contentHeight.current)
       return;

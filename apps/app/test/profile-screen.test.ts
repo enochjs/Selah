@@ -1,5 +1,9 @@
-vi.mock("../src/features/updates/UpdateReminder", () => ({ UpdateReminder: () => null }));
-vi.mock("../src/features/updates/UpdateSettingsRow", () => ({ UpdateSettingsRow: () => null }));
+vi.mock("../src/features/updates/UpdateReminder", () => ({
+  UpdateReminder: () => null,
+}));
+vi.mock("../src/features/updates/UpdateSettingsRow", () => ({
+  UpdateSettingsRow: () => null,
+}));
 import React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { draw, press, resetUI, ui } from "./helpers/learning-ui";
@@ -35,14 +39,14 @@ it.each(["zh", "en"])("opens each personal destination in %s", (locale) => {
   const destinations =
     locale === "zh"
       ? [
-          ["我的词汇", "/vocabulary"],
+          ["我的词汇", "/review"],
           ["情境英语", "/english"],
           ["下载", "/downloads"],
           ["设置", "/settings"],
           ["关于与版权", "/about"],
         ]
       : [
-          ["My vocabulary", "/vocabulary"],
+          ["My vocabulary", "/review"],
           ["English in context", "/english"],
           ["Downloads", "/downloads"],
           ["Settings", "/settings"],
@@ -67,7 +71,9 @@ it("reads real saved counts and due words without altering learning or reading d
     words: useAppStore
       .getState()
       .words.map((word) =>
-        word.id === "light" ? { ...word, dueAt: "2099-01-01T00:00:00Z" } : word,
+        word.id === "light"
+          ? { ...word, dueAt: "2099-01-01T00:00:00Z" }
+          : { ...word, repetitions: 2 },
       ),
     bookmarks: ["john:8:12"],
   });

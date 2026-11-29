@@ -57,7 +57,7 @@ it("exposes one checked radio in the daily goal group and updates only the draft
   render();
   press("设置每日计划");
   let html = render();
-  expect(html).toContain('role="radiogroup" aria-label="每日回顾目标"');
+  expect(html).toContain('role="radiogroup" aria-label="每日新词上限"');
   expect(html.match(/role="radio"/g)).toHaveLength(5);
   expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
   expect(html).toContain('aria-label="10 词 / 天" aria-checked="true"');

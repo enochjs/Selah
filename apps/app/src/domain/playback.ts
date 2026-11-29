@@ -6,6 +6,7 @@ export function effectiveRepeatMode(
   track: AudioTrack | null,
   preference: RepeatMode,
 ): RepeatMode {
+  if (track?.versePreview) return "verse";
   if (preference === "shuffle" && track?.kind === "scripture") return "off";
   return preference === "verse" &&
     track?.kind === "scripture" &&
@@ -33,7 +34,8 @@ export function canSkipNext(
 ): boolean {
   return repeat === "shuffle"
     ? current >= 0 && current < count && count > 1
-    : nextTrackIndex(current, count, repeat === "verse" ? "off" : repeat) !== null;
+    : nextTrackIndex(current, count, repeat === "verse" ? "off" : repeat) !==
+        null;
 }
 
 export function shuffledOtherTrackIndices(

@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { View, Pressable, useWindowDimensions } from "react-native";
 import { Tabs, usePathname, router, type Href } from "expo-router";
 import {
@@ -22,7 +28,7 @@ import { PlayerBar } from "../features/audio/PlayerBar";
 import { NowPlayingButton } from "../features/audio/NowPlayingButton";
 import { ScriptureSearchDialog } from "../features/reader/ScriptureSearchDialog";
 import { SavedVersesDialog } from "../features/reader/SavedVersesDialog";
-import { dueWords } from "../domain/vocabulary";
+import { getStudyPlan } from "../domain/word-study";
 import { ShellActionsContext } from "./shell-actions-context";
 import { VocabularyTabs } from "../features/vocabulary/VocabularyTabs";
 import { UpdateReminder } from "../features/updates/UpdateReminder";
@@ -54,24 +60,44 @@ export function Shell() {
   const { bi } = useI18n();
   const searchLabel = bi("搜索经文", "Search Scripture");
   const [searchOpen, setSearchOpen] = useState(false),
-    [bookmarksOpen, setBookmarksOpen] = useState(false);
+    [bookmarksOpen, setBookmarksOpen] = useState(false),
+    [biblePreloaded, setBiblePreloaded] = useState(false);
+  useEffect(() => {
+    if (biblePreloaded || pathname === "/bible") return;
+    const timer = setTimeout(() => {
+      startTransition(() => setBiblePreloaded(true));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [biblePreloaded, pathname]);
   const words = useAppStore((s) => s.words),
     toast = useAppStore((s) => s.toast);
+  const reviews = useAppStore((s) => s.reviews);
+  const studyActive =
+    useAppStore((s) => s.activeStudyMode !== null) && pathname === "/review";
   const toastAction = useAppStore((s) => s.toastAction);
   const compactReader = !desktop && pathname === "/bible";
   const readerChromeHidden = useAppStore((s) => s.readerChromeHidden);
   const hideReaderNavigation = compactReader && readerChromeHidden;
   const showTopBar =
     !compactReader &&
+    !studyActive &&
     !playerPage &&
     !musicSearch &&
     (desktop || !musicSubpage);
+  const showBottomNavigation =
+    !desktop &&
+    !hideReaderNavigation &&
+    !playerPage &&
+    !musicSearch &&
+    !studyActive;
   const setReaderChromeHidden = useAppStore((s) => s.setReaderChromeHidden);
   useEffect(() => {
     if (pathname !== "/bible") setReaderChromeHidden(false);
   }, [pathname, setReaderChromeHidden]);
   const notify = useAppStore((s) => s.notify);
-  const due = dueWords(words).length;
+  const due = vocabularyPage
+    ? getStudyPlan(words, reviews, 0).review.length
+    : 0;
   const openBookmarks = useCallback(() => setBookmarksOpen(true), []);
   const shellActions = useMemo(
     () => ({
@@ -129,7 +155,7 @@ export function Shell() {
     <SafeAreaView
       style={{ flex: 1, backgroundColor: c.background }}
       edges={
-        desktop || playerPage || musicSearch
+        desktop || playerPage || musicSearch || studyActive
           ? ["top", "left", "right", "bottom"]
           : ["top", "left", "right"]
       }
@@ -366,7 +392,7 @@ export function Shell() {
             </View>
           )}
           <View style={{ flex: 1, minHeight: 0 }}>
-            {vocabularyPage && (
+            {vocabularyPage && !studyActive && (
               <VocabularyTabs
                 active={pathname === "/review" ? "review" : "words"}
                 wordsCount={words.length}
@@ -387,7 +413,10 @@ export function Shell() {
                 }}
               >
                 <Tabs.Screen name="index" />
-                <Tabs.Screen name="bible" />
+                <Tabs.Screen
+                  name="bible"
+                  options={biblePreloaded ? { lazy: false } : undefined}
+                />
                 <Tabs.Screen name="music" />
                 <Tabs.Screen name="now-playing" />
                 <Tabs.Screen
@@ -415,7 +444,7 @@ export function Shell() {
             </ShellActionsContext.Provider>
           </View>
           {musicPage && <PlayerBar />}
-          {!desktop && !hideReaderNavigation && !playerPage && !musicSearch && (
+          {showBottomNavigation && (
             <SafeAreaView
               edges={["bottom"]}
               style={{

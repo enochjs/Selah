@@ -19,9 +19,14 @@ export class ChapterPagination {
   constructor(
     private pages: readonly ChapterPage[],
     public index: number,
+    protectTarget = index !== 0,
   ) {
-    this.expected = index === 0 ? null : index;
-    this.protectTarget = index !== 0;
+    this.expected = protectTarget ? index : null;
+    this.protectTarget = protectTarget;
+  }
+
+  isProtectingTarget() {
+    return this.protectTarget && this.expected !== null;
   }
 
   beginDrag() {

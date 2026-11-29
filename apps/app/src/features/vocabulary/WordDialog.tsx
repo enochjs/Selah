@@ -13,6 +13,7 @@ import { useWordLookup } from "./useWordLookup";
 import { WordDefinition } from "./WordDefinition";
 import { WordSources } from "./WordSources";
 import { WordPronunciationButton } from "./WordPronunciationButton";
+import { WordMemoryPanel } from "./WordMemoryPanel";
 import { normalizeWord, vocabularyWordId } from "../../domain/vocabulary";
 import { useAppStore } from "../../state/app-store";
 import { useI18n } from "../../shared/i18n";
@@ -31,11 +32,13 @@ export function WordDialog({
   onClose,
   onBack,
   onSaved,
+  showMemory = false,
 }: {
   selection: WordSelection | null;
   onClose: () => void;
   onBack?: () => void;
   onSaved?: () => void;
+  showMemory?: boolean;
 }) {
   return selection ? (
     <WordDialogContent
@@ -48,6 +51,7 @@ export function WordDialog({
       onClose={onClose}
       onBack={onBack}
       onSaved={onSaved}
+      showMemory={showMemory}
     />
   ) : null;
 }
@@ -56,11 +60,13 @@ function WordDialogContent({
   onClose,
   onBack,
   onSaved,
+  showMemory,
 }: {
   selection: WordSelection;
   onClose: () => void;
   onBack?: () => void;
   onSaved?: () => void;
+  showMemory: boolean;
 }) {
   const { colors: c } = useTheme();
   const { bi } = useI18n();
@@ -327,6 +333,7 @@ function WordDialogContent({
           )}
         </View>
       )}
+      {showMemory && existing && <WordMemoryPanel word={existing} />}
       <View style={{ marginTop: 14 }}>
         {!noteOpen && !!note && (
           <Txt

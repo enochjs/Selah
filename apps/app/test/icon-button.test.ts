@@ -275,8 +275,8 @@ it("keeps both vocabulary navigation targets at least 44px with their original r
     expect(link.minHeight ?? 0).toBeGreaterThanOrEqual(44);
     link.onPress!();
   }
-  expect(router.replace).toHaveBeenNthCalledWith(1, "/vocabulary");
-  expect(router.replace).toHaveBeenNthCalledWith(2, "/review");
+  expect(router.replace).toHaveBeenNthCalledWith(1, "/review");
+  expect(router.replace).toHaveBeenNthCalledWith(2, "/vocabulary");
 });
 
 it("keeps short selected pills at least 44px on both axes", () => {

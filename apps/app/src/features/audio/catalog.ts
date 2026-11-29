@@ -43,6 +43,7 @@ export function chapterTracks(
         timingQuality: "unaligned",
       },
     ];
+  const verseByNumber = new Map(verses.map((verse) => [verse.number, verse]));
   return items.map(
     ({
       verse: number,
@@ -55,7 +56,7 @@ export function chapterTracks(
     }) => ({
       id: `${bookId}-${chapter}-${number}-${locale}`,
       title: `${locale === "zh" ? book.zh : book.en} ${chapter}:${coveredVerses?.length ? `${coveredVerses[0]}–${coveredVerses.at(-1)}` : number}`,
-      subtitle: verses.find((v) => v.number === number)?.[locale] ?? "",
+      subtitle: verseByNumber.get(number)?.[locale] ?? "",
       kind: "scripture",
       bookId,
       chapter,

@@ -13,9 +13,9 @@ import { useI18n } from "../../shared/i18n";
 import { fonts, typeScale } from "../../shared/theme";
 import { useTheme } from "../../shared/theme-context";
 import { Button, Txt } from "../../shared/ui";
-import { dueWords } from "../../domain/vocabulary";
+import { getStudyPlan } from "../../domain/word-study";
 import { ChapterPicker } from "../reader/ChapterPicker";
-import { HomeHighlights, HomeWorship } from "./HomeHighlights";
+import { HomeWorship } from "./HomeHighlights";
 import { FeaturedVerseCard } from "./FeaturedVerseCard";
 import { HomeCard, HomeCardTitle } from "./HomeCard";
 import { EnglishHomeEntry } from "../english-lessons/EnglishHomeEntry";
@@ -41,7 +41,9 @@ export function HomeScreen() {
     verse: selectedVerse,
   } = useAppStore((s) => s.readingPosition);
   const words = useAppStore((s) => s.words);
-  const due = dueWords(words).length;
+  const reviews = useAppStore((s) => s.reviews);
+  const goal = useAppStore((s) => s.dailyGoal);
+  const study = getStudyPlan(words, reviews, goal);
   const book = bibleRepository.getBook(bookId);
   const verse = bibleRepository
     .getChapter(bookId, chapter)
@@ -118,14 +120,10 @@ export function HomeScreen() {
               </View>
             </HomeCard>
 
-            <HomeWorship />
-
-            <EnglishHomeEntry />
-
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={bi("我的词汇", "My vocabulary")}
-              onPress={() => router.push("/vocabulary")}
+              onPress={() => router.push("/review")}
               style={({ pressed }) => ({
                 flexDirection: "row",
                 alignItems: "center",
@@ -152,7 +150,7 @@ export function HomeScreen() {
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                 <Txt style={{ fontFamily: fonts.medium, fontSize: 16 }}>
-                  {bi("我的词汇", "My vocabulary")}
+                  {bi("今日记忆", "Today’s vocabulary")}
                 </Txt>
                 <Txt
                   style={{
@@ -162,17 +160,17 @@ export function HomeScreen() {
                   }}
                 >
                   {bi(
-                    `已收藏 ${words.length} 个单词 · 待复习 ${due} 个`,
-                    `${words.length} saved words · ${due} due for review`,
+                    `到期 ${study.review.length} · 新词 ${study.newWords.length} · 收藏 ${words.length}`,
+                    `${study.review.length} due · ${study.newWords.length} new · ${words.length} saved`,
                   )}
                 </Txt>
               </View>
               <ChevronRight size={19} color={c.primary} />
             </Pressable>
+            <HomeWorship />
+            <EnglishHomeEntry />
           </View>
         </View>
-
-        <HomeHighlights />
       </View>
       <ChapterPicker
         visible={directoryOpen}
