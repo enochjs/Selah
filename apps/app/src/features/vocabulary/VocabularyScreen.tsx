@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
+  ScrollView,
   TextInput,
   View,
   useWindowDimensions,
@@ -221,8 +222,7 @@ export function VocabularyScreen() {
             icon={hideMeanings ? EyeOff : Eye}
             active={hideMeanings}
             activeStyle="surface"
-            visualSize={36}
-            size={17}
+            size={18}
             label={
               hideMeanings
                 ? bi("显示释义", "Show definitions")
@@ -232,6 +232,16 @@ export function VocabularyScreen() {
               setHideMeanings((value) => !value);
               setPeekedIds({});
             }}
+            style={
+              hideMeanings
+                ? { borderRadius: 12 }
+                : {
+                    backgroundColor: c.surface,
+                    borderWidth: 1,
+                    borderColor: c.border,
+                    borderRadius: 12,
+                  }
+            }
           />
           <IconButton
             icon={Plus}
@@ -250,18 +260,17 @@ export function VocabularyScreen() {
           style={{
             flexDirection: "row",
             alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 8,
+            gap: 6,
           }}
         >
-          <View
-            style={{
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flex: 1, minWidth: 0 }}
+            contentContainerStyle={{
               flexDirection: "row",
               alignItems: "center",
-              flexWrap: "wrap",
               gap: 6,
-              flexShrink: 1,
             }}
           >
             {filters.map(([value, label, count]) => {
@@ -276,9 +285,9 @@ export function VocabularyScreen() {
                   style={({ hovered, pressed }) => ({
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 5,
+                    gap: 4,
                     minHeight: 44,
-                    paddingHorizontal: 11,
+                    paddingHorizontal: 10,
                     borderRadius: 10,
                     borderWidth: 1,
                     borderColor: active ? c.primarySoft : c.border,
@@ -292,7 +301,7 @@ export function VocabularyScreen() {
                 >
                   <Txt
                     style={{
-                      fontSize: typeScale.label,
+                      fontSize: typeScale.caption,
                       fontFamily: active ? fonts.bold : fonts.regular,
                       color: active ? c.primaryStrong : c.textMuted,
                     }}
@@ -301,7 +310,7 @@ export function VocabularyScreen() {
                   </Txt>
                   <Txt
                     style={{
-                      fontSize: typeScale.caption,
+                      fontSize: 11,
                       color: active ? c.primary : c.textMuted,
                       fontVariant: ["tabular-nums"],
                     }}
@@ -311,7 +320,7 @@ export function VocabularyScreen() {
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={bi("切换排序", "Change word sorting")}
@@ -319,16 +328,17 @@ export function VocabularyScreen() {
             style={({ hovered, pressed }) => ({
               flexDirection: "row",
               alignItems: "center",
-              gap: 5,
+              gap: 4,
               minHeight: 44,
-              paddingHorizontal: 10,
+              paddingHorizontal: 8,
               borderRadius: 10,
+              flexShrink: 0,
               backgroundColor: hovered ? c.surfaceMuted : "transparent",
               opacity: pressed ? 0.65 : 1,
             })}
           >
             <ArrowUpDown size={13} color={c.textMuted} strokeWidth={1.7} />
-            <Txt style={{ color: c.textMuted, fontSize: typeScale.label }}>
+            <Txt style={{ color: c.textMuted, fontSize: typeScale.caption }}>
               {sortLabel}
             </Txt>
           </Pressable>
@@ -439,7 +449,7 @@ export function VocabularyScreen() {
                 </View>
               )}
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           <View style={{ alignItems: "center", paddingVertical: 56, gap: 16 }}>

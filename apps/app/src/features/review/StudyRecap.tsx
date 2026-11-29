@@ -48,8 +48,8 @@ export function StudyRecap({
     close();
   }
 
-  const canUndo =
-    !spelling && mode !== "spelling" && Boolean(session.undo?.length);
+  const undoMode =
+    !spelling && mode !== "spelling" && session.undo?.length ? mode : null;
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
@@ -57,9 +57,7 @@ export function StudyRecap({
         title={title}
         progressRatio={1}
         onUndo={
-          canUndo && mode !== "spelling"
-            ? () => useAppStore.getState().undoStudy(mode)
-            : undefined
+          undoMode ? () => useAppStore.getState().undoStudy(undoMode) : undefined
         }
         close={close}
       />
