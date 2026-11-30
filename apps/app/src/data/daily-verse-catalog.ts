@@ -113,7 +113,10 @@ export function createDailyVerseCatalog(
               Object.entries(snapshot.images).filter(([id]) => ids.has(id)),
             ),
           });
-          await port.writeCatalog(catalog).catch(() => {});
+          await port.writeCatalog(catalog).catch((error) => {
+            // The fresh catalog is already in use; only the offline copy is stale.
+            console.warn("Could not cache the daily verse catalog", error);
+          });
         } catch {
           update({ online: false });
         } finally {

@@ -54,6 +54,8 @@ export class StateRepository implements OnModuleInit {
       this.state = next;
       return value;
     });
+    // Keep the queue alive after a failed update; the caller still receives
+    // the rejection through `result`.
     this.pending = result.catch(() => {});
     return result;
   }

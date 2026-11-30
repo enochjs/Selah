@@ -7,6 +7,7 @@ import {
   Settings,
   ShieldCheck,
 } from "lucide-react-native";
+import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "../../state/app-store";
 import { readingFontSizes } from "../../domain/reading-appearance";
 import { useI18n } from "../../shared/i18n";
@@ -85,7 +86,19 @@ export function SettingsScreen() {
   const { colors: c } = useTheme();
   const { bi, locale } = useI18n();
   const { width } = useWindowDimensions();
-  const s = useAppStore();
+  const s = useAppStore(
+    useShallow((state) => ({
+      setLocale: state.setLocale,
+      primaryLocale: state.primaryLocale,
+      setPrimaryLocale: state.setPrimaryLocale,
+      fontSize: state.fontSize,
+      setFontSize: state.setFontSize,
+      lineHeight: state.lineHeight,
+      setLineHeight: state.setLineHeight,
+      dailyGoal: state.dailyGoal,
+      setDailyGoal: state.setDailyGoal,
+    })),
+  );
   const { state: offline, initializationError } = useOfflineAudio();
   const audioBytes = Object.values(offline.assets).reduce(
     (sum, asset) => sum + asset.size,

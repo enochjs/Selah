@@ -9,6 +9,12 @@ import { HymnsService } from "../hymns/hymns.service";
 export class ContentService {
   private verseIndex?: ReturnType<ContentService["buildVerseRows"]>;
   private recordingIndex?: ReturnType<ContentService["buildRecordingRows"]>;
+  private recordingsByKey?: Map<
+    string,
+    ReturnType<ContentService["buildRecordingRows"]>[number]
+  >;
+  private recordingCountByBook?: Map<string, number>;
+  private verseKeys?: Set<string>;
   readonly startedAt = new Date().toISOString();
   constructor(
     @Inject(ContentRepository) private readonly content: ContentRepository,
@@ -23,17 +29,32 @@ export class ContentService {
       testament: book.testament,
       chapters: book.chapters.length,
       verses: book.chapters.reduce((sum, c) => sum + c.length, 0),
-      recordings: this.recordingRows().filter((r) => r.bookId === book.id)
-        .length,
+      recordings: this.recordingCounts().get(book.id) ?? 0,
     }));
   }
   private recordingRows() {
     return (this.recordingIndex ??= this.buildRecordingRows());
   }
+  private recordingCounts() {
+    if (!this.recordingCountByBook) {
+      const counts = new Map<string, number>();
+      for (const row of this.recordingRows())
+        counts.set(row.bookId, (counts.get(row.bookId) ?? 0) + 1);
+      this.recordingCountByBook = counts;
+    }
+    return this.recordingCountByBook;
+  }
+  private recordingRow(key: string) {
+    this.recordingsByKey ??= new Map(
+      this.recordingRows().map((row) => [row.key, row]),
+    );
+    return this.recordingsByKey.get(key);
+  }
   private buildRecordingRows() {
+    const booksById = new Map(this.content.books.map((b) => [b.id, b]));
     return Object.entries(this.content.catalog).map(([key, recording]) => {
       const [bookId, chapter, locale] = key.split(":");
-      const book = this.content.books.find((b) => b.id === bookId);
+      const book = booksById.get(bookId);
       return {
         key,
         bookId,
@@ -54,6 +75,9 @@ export class ContentService {
   }
   private verseRows() {
     return (this.verseIndex ??= this.buildVerseRows());
+  }
+  private verseKeySet() {
+    return (this.verseKeys ??= new Set(this.verseRows().map((r) => r.key)));
   }
   private buildVerseRows() {
     return this.content.books.flatMap((book) =>
@@ -169,7 +193,7 @@ export class ContentService {
   }
   recording(key: string) {
     const recording = this.content.catalog[key];
-    const row = this.recordingRows().find((r) => r.key === key);
+    const row = this.recordingRow(key);
     if (!recording || !row) throw new HttpException("音频记录不存在", 404);
     const verses =
       this.content.books.find((b) => b.id === row.bookId)?.chapters[
@@ -207,8 +231,7 @@ export class ContentService {
   }
   validReviewKey(key: string) {
     return (
-      Object.hasOwn(this.content.catalog, key) ||
-      this.verseRows().some((r) => r.key === key)
+      Object.hasOwn(this.content.catalog, key) || this.verseKeySet().has(key)
     );
   }
   bookLabel(id: string) {

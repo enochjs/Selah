@@ -3,13 +3,8 @@ import {
   type ThemePreference,
 } from "../domain/appearance";
 import { create } from "zustand";
-import {
-  persist,
-  createJSONStorage,
-  type PersistStorage,
-  type StorageValue,
-} from "zustand/middleware";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { persist } from "zustand/middleware";
+import { appStorageRecovery, createAppStorage } from "./app-storage";
 import {
   defaultReadingFontSize,
   restoreReadingFontSize,
@@ -221,48 +216,14 @@ type PersistedAppState = Omit<
   | "activeStudyMode"
 >;
 
-function shallowEqualRecord(
-  left: Record<string, unknown>,
-  right: Record<string, unknown>,
-) {
-  const keys = Object.keys(left);
-  if (keys.length !== Object.keys(right).length) return false;
-  for (const key of keys)
-    if (!Object.is(left[key], right[key])) return false;
-  return true;
-}
+// Scrolling rewrites only the reading position; coalesce those saves instead of
+// serialising the whole library on every pause.
+const appStorage = createAppStorage<PersistedAppState>(undefined, {
+  deferrableKeys: ["readingPosition", "recentReadings"],
+});
 
-function createDeduplicatedAppStorage(): PersistStorage<PersistedAppState> | undefined {
-  const base = createJSONStorage<PersistedAppState>(() => AsyncStorage);
-  if (!base) return undefined;
-  let lastWritten: {
-    name: string;
-    version: number | undefined;
-    state: Record<string, unknown>;
-  } | null = null;
-  return {
-    getItem: (name) => {
-      lastWritten = null;
-      return base.getItem(name);
-    },
-    setItem: (name, value: StorageValue<PersistedAppState>) => {
-      const nextState = value.state as unknown as Record<string, unknown>;
-      if (
-        lastWritten &&
-        lastWritten.name === name &&
-        lastWritten.version === value.version &&
-        shallowEqualRecord(lastWritten.state, nextState)
-      )
-        return;
-      lastWritten = { name, version: value.version, state: nextState };
-      return base.setItem(name, value);
-    },
-    removeItem: (name) => {
-      lastWritten = null;
-      return base.removeItem(name);
-    },
-  };
-}
+/** Persists any deferred reading position immediately (call when backgrounding). */
+export const flushAppStorage = () => appStorage.flush();
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -742,7 +703,10 @@ export const useAppStore = create<AppState>()(
     {
       name: "selah-library-v1",
       version: 1,
-      storage: createDeduplicatedAppStorage(),
+      // Older payloads are normalised by `merge`; add a step here when the
+      // persisted shape changes incompatibly.
+      migrate: (persisted) => persisted as PersistedAppState,
+      storage: appStorage,
       partialize: ({
         hydrated,
         toast,
@@ -813,9 +777,13 @@ export const useAppStore = create<AppState>()(
       },
       onRehydrateStorage: () => (state, error) => {
         useAppStore.setState({ hydrated: true });
-        if (error)
+        if (error || appStorageRecovery.readFailed)
           useAppStore.setState({
-            toast: "无法读取本地资料 / Could not load saved data.",
+            toast: "无法读取本地资料，为保护原数据本次改动不会保存 / Could not load saved data; changes will not be saved.",
+          });
+        else if (appStorageRecovery.backupKey)
+          useAppStore.setState({
+            toast: "本地资料已损坏，已保留备份并重新开始 / Saved data was corrupted; a backup was kept.",
           });
       },
     },

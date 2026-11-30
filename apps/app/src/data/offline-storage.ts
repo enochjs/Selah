@@ -102,7 +102,10 @@ export function createOfflinePort(): OfflinePort {
             .then(async (saved) => {
               if (saved.resumeData) await resume.write(saved.resumeData);
             })
-            .catch(() => {});
+            .catch((error) => {
+              // The download restarts from zero next time instead of resuming.
+              console.warn("Could not save audio download resume data", error);
+            });
         };
         signal.addEventListener("abort", abort, { once: true });
         try {

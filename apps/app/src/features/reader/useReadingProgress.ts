@@ -15,7 +15,7 @@ import {
 import { useFocusEffect } from "expo-router";
 import type { VerseLayout } from "../../domain/reading";
 import { ReadingViewport } from "./reading-viewport";
-import { useAppStore } from "../../state/app-store";
+import { flushAppStorage, useAppStore } from "../../state/app-store";
 
 export function useReadingProgress(
   bookId: string,
@@ -136,7 +136,14 @@ export function useReadingProgress(
     mounted.current = true;
     refreshWordWindow();
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") flush();
+      if (state !== "active") {
+        flush();
+        // The app may be killed while backgrounded; do not leave the latest
+        // reading position waiting in the deferred write queue.
+        void flushAppStorage().catch((error) => {
+          console.warn("Could not save reading position", error);
+        });
+      }
       active.current = state === "active";
     });
     return () => {
