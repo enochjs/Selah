@@ -101,6 +101,7 @@ function ReaderChapter() {
   const chapterOnlyAudio = tracks.length === 1 && tracks[0].verse === undefined;
   const chapterLoaded =
     audio.track?.kind === "scripture" &&
+    !audio.track.versePreview &&
     audio.track.bookId === bookId &&
     audio.track.chapter === chapter &&
     audio.track.locale === primaryLocale;
@@ -150,50 +151,110 @@ function ReaderChapter() {
     },
     [bookId, chapter, primaryLocale, notify, bi],
   );
-  function playVerse(number: number) {
-    if (missingNarration(number)) return;
-    if (!available) {
-      notify(
-        bi(
-          "无法读取本章音频，请检查资源服务地址与连接。",
-          "Chapter audio is unavailable. Check the resource server connection.",
-        ),
+  const playVerse = useCallback(
+    (number: number): boolean => {
+      if (missingNarration(number)) return false;
+      if (!available) {
+        notify(
+          bi(
+            "无法读取本章音频，请检查资源服务地址与连接。",
+            "Chapter audio is unavailable. Check the resource server connection.",
+          ),
+        );
+        return false;
+      }
+      const index = tracks.findIndex(
+        (t) => t.verse === number || t.coveredVerses?.includes(number),
       );
-      return;
-    }
-    const index = tracks.findIndex(
-      (t) => t.verse === number || t.coveredVerses?.includes(number),
-    );
-    if (index < 0) {
-      notify(
-        bi(
-          "本节在此译本中未收录，或暂无可定位的录音。",
-          "This verse is omitted in this version or has no aligned audio.",
-        ),
-      );
-      return;
-    }
-    useAppStore.getState().setSelectedVerse(number);
-    useAppStore.getState().setFollowingNarration(true);
-    playQueue(tracks, index);
-  }
+      if (index < 0) {
+        notify(
+          bi(
+            "本节在此译本中未收录，或暂无可定位的录音。",
+            "This verse is omitted in this version or has no aligned audio.",
+          ),
+        );
+        return false;
+      }
+      useAppStore.getState().setSelectedVerse(number);
+      useAppStore.getState().setFollowingNarration(true);
+      playQueue(tracks, index);
+      return true;
+    },
+    [available, bi, missingNarration, notify, playQueue, tracks],
+  );
   const toggleNarration = useCallback(() => {
     useAppStore.getState().setFollowingNarration(true);
     toggle();
   }, [toggle]);
-  const selectionState = useRef({ interactionBlocked, mobile, actionVerse });
+  const repeatVersePlaying =
+    chapterLoaded &&
+    audio.playing &&
+    audio.repeat === "verse" &&
+    !chapterOnlyAudio;
+  const selectionState = useRef({
+    interactionBlocked,
+    mobile,
+    actionVerse,
+    repeatVersePlaying,
+    audioTrack: audio.track,
+    bookId,
+    chapter,
+    primaryLocale,
+    playVerse,
+  });
   useLayoutEffect(() => {
-    selectionState.current = { interactionBlocked, mobile, actionVerse };
-  }, [interactionBlocked, mobile, actionVerse]);
+    selectionState.current = {
+      interactionBlocked,
+      mobile,
+      actionVerse,
+      repeatVersePlaying,
+      audioTrack: audio.track,
+      bookId,
+      chapter,
+      primaryLocale,
+      playVerse,
+    };
+  }, [
+    interactionBlocked,
+    mobile,
+    actionVerse,
+    repeatVersePlaying,
+    audio.track,
+    bookId,
+    chapter,
+    primaryLocale,
+    playVerse,
+  ]);
   const selectVerse = useCallback(
     (number: number) => {
-      const { interactionBlocked, mobile, actionVerse } =
-        selectionState.current;
+      const {
+        interactionBlocked,
+        mobile,
+        actionVerse,
+        repeatVersePlaying,
+        audioTrack,
+        bookId,
+        chapter,
+        primaryLocale,
+        playVerse,
+      } = selectionState.current;
       if (interactionBlocked) return;
       const { readerChromeHidden } = useAppStore.getState();
       const hidden = mobile && !readerChromeHidden && actionVerse === number;
       if (mobile && hidden !== readerChromeHidden)
         setReaderChromeHidden(hidden);
+      if (
+        !hidden &&
+        repeatVersePlaying &&
+        !matchesVerseAudio(audioTrack, {
+          bookId,
+          chapter,
+          verse: number,
+          locale: primaryLocale,
+        }) &&
+        playVerse(number)
+      )
+        return;
       useAppStore.getState().setFollowingNarration(false);
       useAppStore.getState().setSelectedVerse(number);
     },

@@ -50,10 +50,11 @@ const ui = vi.hoisted(() => ({
   canGoBack: true,
   deleteAudio: vi.fn(),
   chapterRecording: null as ChapterRecording | null,
+  chapterTracks: [] as AudioTrack[],
   toggle: vi.fn(),
   playQueue: vi.fn(),
   audioQueue: [] as AudioTrack[],
-  audioTrack: null as Pick<AudioTrack, "id" | "kind"> | null,
+  audioTrack: null as Partial<AudioTrack> | null,
   audioPlaying: true,
   hymns: [] as AudioTrack[],
   playlists: [] as CloudPlaylist[],
@@ -447,6 +448,7 @@ export function resetUI() {
   ui.listStart = 0;
   ui.listSizes = [];
   ui.chapterRecording = null;
+  ui.chapterTracks = [];
   ui.cursor = 0;
   vi.clearAllMocks();
   ui.canGoBack = true;
@@ -497,7 +499,7 @@ vi.mock("../../src/shared/theme", () => ({
   typeScale: { caption: 12, label: 13, body: 14 },
 }));
 vi.mock("../../src/features/audio/catalog", () => ({
-  chapterTracks: () => [],
+  chapterTracks: () => ui.chapterTracks,
   hymns: (_locale: string, items: PublishedHymn[] = []) =>
     items.map((hymn) => ({
       id: hymn.id,

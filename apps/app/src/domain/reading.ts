@@ -26,7 +26,12 @@ export function rememberReadingPosition(
 }
 
 export function narrationVerseToFollow(
-  track: { bookId?: string; chapter?: number; verse?: number } | null,
+  track: {
+    bookId?: string;
+    chapter?: number;
+    verse?: number;
+    versePreview?: boolean;
+  } | null,
   reader: {
     bookId: string;
     chapter: number;
@@ -35,7 +40,8 @@ export function narrationVerseToFollow(
     playing: boolean;
   },
 ): number | null {
-  return reader.following &&
+  return !track?.versePreview &&
+    reader.following &&
     reader.foreground &&
     reader.playing &&
     track?.bookId === reader.bookId &&

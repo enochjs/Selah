@@ -97,6 +97,7 @@ function ReaderPageContent({
     current &&
     (audio.playing || audio.repeat === "verse") &&
     audio.track?.kind === "scripture" &&
+    !audio.track.versePreview &&
     audio.track.bookId === bookId &&
     audio.track.chapter === chapter &&
     audio.track.locale === primaryLocale &&
@@ -120,6 +121,7 @@ function ReaderPageContent({
       isForeground() &&
       audio.playing &&
       track?.kind === "scripture" &&
+      !track.versePreview &&
       track.bookId &&
       track.chapter &&
       (track.bookId !== bookId || track.chapter !== chapter)

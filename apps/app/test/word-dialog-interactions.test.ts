@@ -157,3 +157,91 @@ it("previews the current draft when hiding the editor without saving it", () => 
   expect(render()).toContain("Draft preview");
   expect(useAppStore.getState().words[0].note).toBe("Old note");
 });
+it("plays and pauses the example verse preview even before saving the word", async () => {
+  const { bibleRepository } = await import("../src/data/bible-repository");
+  const sentence = bibleRepository
+    .getChapter("matthew", 1)
+    .find((verse) => verse.number === 1)!.en;
+  ui.chapterTracks = [
+    {
+      id: "matthew-1-1-en",
+      title: "Matthew 1:1",
+      subtitle: sentence,
+      kind: "scripture",
+      bookId: "matthew",
+      chapter: 1,
+      verse: 1,
+      locale: "en",
+      source: { uri: "https://example.test/matthew-1.mp3" },
+      artwork: 1,
+      startTime: 23.584,
+      endTime: 30,
+      duration: 6.416,
+    },
+  ];
+  const drawVerse = () =>
+    draw(
+      React.createElement(WordDialog, {
+        selection: {
+          word: "abraham",
+          language: "en",
+          reference: "Matthew 1:1",
+          context: sentence,
+        },
+        onClose,
+      }),
+    );
+  expect(drawVerse()).toContain("播放原句");
+  press("聆听 abraham 所在经句");
+  expect(ui.playQueue).toHaveBeenCalledWith([
+    expect.objectContaining({
+      id: "matthew-1-1-en:preview",
+      bookId: "matthew",
+      chapter: 1,
+      verse: 1,
+      locale: "en",
+      versePreview: true,
+    }),
+  ]);
+  expect(useAppStore.getState().scriptureRepeatMode).toBe("off");
+
+  ui.audioTrack = {
+    id: "matthew-1-1-en:preview",
+    kind: "scripture",
+    bookId: "matthew",
+    chapter: 1,
+    verse: 1,
+    locale: "en",
+    versePreview: true,
+  };
+  ui.audioPlaying = true;
+  expect(drawVerse()).toContain("暂停原句");
+  press("暂停 abraham 所在经句");
+  expect(ui.toggle).toHaveBeenCalledTimes(1);
+
+  ui.toggle.mockClear();
+  drawVerse();
+  ui.dialogs[0].onClose();
+  expect(ui.toggle).toHaveBeenCalledTimes(1);
+});
+it("does not pause unrelated background audio when closing the dialog", async () => {
+  const { bibleRepository } = await import("../src/data/bible-repository");
+  const sentence = bibleRepository
+    .getChapter("matthew", 1)
+    .find((verse) => verse.number === 1)!.en;
+  ui.audioTrack = { id: "amazing-grace", kind: "hymn" };
+  ui.audioPlaying = true;
+  draw(
+    React.createElement(WordDialog, {
+      selection: {
+        word: "abraham",
+        language: "en",
+        reference: "Matthew 1:1",
+        context: sentence,
+      },
+      onClose,
+    }),
+  );
+  ui.dialogs[0].onClose();
+  expect(ui.toggle).not.toHaveBeenCalled();
+});

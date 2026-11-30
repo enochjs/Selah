@@ -8,10 +8,15 @@ import { useI18n } from "../../shared/i18n";
 import { useAudio } from "../audio/AudioProvider";
 import { chapterTracks } from "../audio/catalog";
 
+export type WordContextAudio = Pick<
+  VocabularyWord,
+  "reference" | "context" | "language"
+>;
+
 export function useSavedWordAudio() {
   const { bi } = useI18n();
   const { playQueue, track: current, toggle } = useAudio();
-  return (word: VocabularyWord, preview = false) => {
+  return (word: WordContextAudio, preview = false) => {
     const notify = useAppStore.getState().notify;
     const passage = vocabularyPassage(word.reference);
     const locale = word.language ?? "en";

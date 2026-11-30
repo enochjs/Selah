@@ -256,6 +256,7 @@ export function AudioProvider({ children }: PropsWithChildren) {
         const track = session.track;
         if (
           track?.kind !== "scripture" ||
+          track.versePreview ||
           !track.bookId ||
           !track.chapter ||
           track.locale === state.primaryLocale

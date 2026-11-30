@@ -44,7 +44,6 @@ import { getStudyPlan } from "../../domain/word-study";
 import type { VocabularyWord } from "../../domain/models";
 import { WordDialog, type WordSelection } from "./WordDialog";
 import { WordPronunciationButton } from "./WordPronunciationButton";
-import { useSavedWordAudio } from "./useSavedWordAudio";
 import { formatStudyDate } from "./study-date";
 
 const SORT_ORDER: readonly VocabularySort[] = ["recent", "due", "az"];
@@ -56,7 +55,6 @@ export function VocabularyScreen() {
   const mobile = width < 760;
   const words = useAppStore((s) => s.words);
   const reviews = useAppStore((s) => s.reviews);
-  const playContext = useSavedWordAudio();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<VocabularyFilter>("all");
   const [sort, setSort] = useState<VocabularySort>("recent");
@@ -709,7 +707,6 @@ export function VocabularyScreen() {
         selection={selection}
         onClose={() => setSelection(null)}
         onSaved={manualLookup ? () => setNewWord("") : undefined}
-        onListenContext={playContext}
         onRemove={(word) => {
           setSelection(null);
           setRemove(word);

@@ -40,6 +40,9 @@ it("does not toggle a different verse, chapter, language, or hymn", () => {
   expect(matchesVerseAudio({ ...verseTrack, kind: "hymn" }, target)).toBe(
     false,
   );
+  expect(
+    matchesVerseAudio({ ...verseTrack, versePreview: true }, target),
+  ).toBe(false);
 });
 it("does not mistake an unaligned whole chapter or empty player for a verse", () => {
   expect(matchesVerseAudio(null, target)).toBe(false);

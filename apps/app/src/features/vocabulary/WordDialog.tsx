@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View, TextInput, Pressable, useWindowDimensions } from "react-native";
 import {
   Plus,
@@ -7,11 +7,17 @@ import {
   PencilLine,
   ChevronDown,
   ChevronUp,
-  Headphones,
+  Play,
+  Pause,
   Trash2,
 } from "lucide-react-native";
 import type { VocabularyWord } from "../../domain/models";
-import { vocabularyTranslation } from "../../data/vocabulary-context";
+import {
+  vocabularyPassage,
+  vocabularyTranslation,
+} from "../../data/vocabulary-context";
+import { useAudio } from "../audio/AudioProvider";
+import { useSavedWordAudio } from "./useSavedWordAudio";
 import { useWordLookup } from "./useWordLookup";
 import { WordDefinition } from "./WordDefinition";
 import { WordSources } from "./WordSources";
@@ -35,7 +41,6 @@ export function WordDialog({
   onClose,
   onBack,
   onSaved,
-  onListenContext,
   onRemove,
   showMemory = false,
 }: {
@@ -43,7 +48,6 @@ export function WordDialog({
   onClose: () => void;
   onBack?: () => void;
   onSaved?: () => void;
-  onListenContext?: (word: VocabularyWord) => void;
   onRemove?: (word: VocabularyWord) => void;
   showMemory?: boolean;
 }) {
@@ -58,7 +62,6 @@ export function WordDialog({
       onClose={onClose}
       onBack={onBack}
       onSaved={onSaved}
-      onListenContext={onListenContext}
       onRemove={onRemove}
       showMemory={showMemory}
     />
@@ -69,7 +72,6 @@ function WordDialogContent({
   onClose,
   onBack,
   onSaved,
-  onListenContext,
   onRemove,
   showMemory,
 }: {
@@ -77,28 +79,67 @@ function WordDialogContent({
   onClose: () => void;
   onBack?: () => void;
   onSaved?: () => void;
-  onListenContext?: (word: VocabularyWord) => void;
   onRemove?: (word: VocabularyWord) => void;
   showMemory: boolean;
 }) {
   const { colors: c } = useTheme();
   const { bi } = useI18n();
+  const audio = useAudio();
+  const playContext = useSavedWordAudio();
   const { width } = useWindowDimensions();
   const mobile = width < 760;
   const [visible, setVisible] = useState(true);
   const [confirmClose, setConfirmClose] = useState(false);
   const exitToInput = useRef(false);
   const removeRequested = useRef<VocabularyWord | null>(null);
-  function requestClose(back = false) {
-    exitToInput.current = back;
-    if (noteChanged) setConfirmClose(true);
-    else setVisible(false);
-  }
   const normalized = normalizeWord(selection.word);
   const language = selection.language ?? "en";
   const id = vocabularyWordId(normalized, language);
   const lookup = useWordLookup(normalized, true, language);
   const { entry } = lookup;
+  const passage = selection.context
+    ? vocabularyPassage(selection.reference)
+    : null;
+  const canListenContext =
+    !!passage && (language === "en" || language === "zh");
+  const contextPlaying =
+    canListenContext &&
+    audio.playing &&
+    !!audio.track?.versePreview &&
+    audio.track.bookId === passage.bookId &&
+    audio.track.chapter === passage.chapter &&
+    audio.track.verse === passage.verse.number &&
+    audio.track.locale === language;
+  const previewStopped = useRef(false);
+  const previewState = useRef({
+    playing: contextPlaying,
+    toggle: audio.toggle,
+  });
+  useEffect(() => {
+    if (contextPlaying) previewStopped.current = false;
+    previewState.current = { playing: contextPlaying, toggle: audio.toggle };
+  }, [contextPlaying, audio.toggle]);
+  useEffect(
+    () => () => {
+      if (previewState.current.playing && !previewStopped.current) {
+        previewStopped.current = true;
+        previewState.current.toggle();
+      }
+    },
+    [],
+  );
+  function closeDialog() {
+    if (contextPlaying && !previewStopped.current) {
+      previewStopped.current = true;
+      audio.toggle();
+    }
+    setVisible(false);
+  }
+  function requestClose(back = false) {
+    exitToInput.current = back;
+    if (noteChanged) setConfirmClose(true);
+    else closeDialog();
+  }
   const translation = vocabularyTranslation(
     selection.reference,
     selection.context,
@@ -114,6 +155,7 @@ function WordDialogContent({
   const longContext =
     selection.context.length > 90 || (translation?.length ?? 0) > 40;
   const Chevron = contextOpen ? ChevronUp : ChevronDown;
+  const ContextPlayIcon = contextPlaying ? Pause : Play;
   const addWord = useAppStore((state) => state.addWord);
   const updateWordDetails = useAppStore((state) => state.updateWordDetails);
   const notify = useAppStore((state) => state.notify);
@@ -141,7 +183,7 @@ function WordDialogContent({
         ),
       );
     }
-    setVisible(false);
+    closeDialog();
   }
   return (
     <Dialog
@@ -258,7 +300,7 @@ function WordDialogContent({
                   small
                   secondary
                   style={{ flex: 1 }}
-                  onPress={() => setVisible(false)}
+                  onPress={closeDialog}
                 >
                   {bi("放弃修改", "Discard changes")}
                 </Button>
@@ -321,35 +363,65 @@ function WordDialogContent({
             >
               {selection.reference}
             </Txt>
-            {existing && onListenContext && (
+            {canListenContext && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={bi(
-                  `聆听 ${existing.word} 所在经句`,
-                  `Listen to the passage for ${existing.word}`,
-                )}
-                onPress={() => onListenContext(existing)}
-                style={({ hovered, pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
+                accessibilityLabel={
+                  contextPlaying
+                    ? bi(
+                        `暂停 ${normalized} 所在经句`,
+                        `Pause the passage for ${normalized}`,
+                      )
+                    : bi(
+                        `聆听 ${normalized} 所在经句`,
+                        `Listen to the passage for ${normalized}`,
+                      )
+                }
+                accessibilityState={{ selected: contextPlaying }}
+                onPress={() => {
+                  previewStopped.current = false;
+                  playContext(selection, true);
+                }}
+                style={({ pressed }) => ({
                   minHeight: 44,
-                  paddingHorizontal: 10,
-                  borderRadius: 10,
-                  backgroundColor: hovered ? c.surfaceMuted : c.primarySoft,
+                  minWidth: 44,
+                  marginVertical: -6,
+                  justifyContent: "center",
+                  alignItems: "flex-end",
                   opacity: pressed ? 0.65 : 1,
                 })}
               >
-                <Headphones size={14} color={c.primary} strokeWidth={1.8} />
-                <Txt
+                <View
+                  pointerEvents="none"
                   style={{
-                    color: c.primary,
-                    fontSize: 12,
-                    fontFamily: fonts.medium,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 5,
+                    minHeight: 32,
+                    paddingHorizontal: 11,
+                    paddingVertical: 5,
+                    borderRadius: 16,
+                    backgroundColor: contextPlaying ? c.primary : c.primarySoft,
                   }}
                 >
-                  {bi("听原句", "Hear verse")}
-                </Txt>
+                  <ContextPlayIcon
+                    size={13}
+                    color={contextPlaying ? c.onPrimary : c.primaryStrong}
+                    strokeWidth={1.8}
+                  />
+                  <Txt
+                    style={{
+                      color: contextPlaying ? c.onPrimary : c.primaryStrong,
+                      fontSize: 12,
+                      lineHeight: 17,
+                      fontFamily: fonts.medium,
+                    }}
+                  >
+                    {contextPlaying
+                      ? bi("暂停原句", "Pause verse")
+                      : bi("播放原句", "Play verse")}
+                  </Txt>
+                </View>
               </Pressable>
             )}
           </View>
@@ -473,7 +545,7 @@ function WordDialogContent({
             )}
             onPress={() => {
               removeRequested.current = existing;
-              setVisible(false);
+              closeDialog();
             }}
             style={({ hovered, pressed }) => ({
               flexDirection: "row",

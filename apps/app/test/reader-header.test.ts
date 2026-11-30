@@ -968,18 +968,41 @@ it.each([true, false])(
     expect(context.audio.toggle).not.toHaveBeenCalled();
   },
 );
-it("starts another selected verse in the saved single-verse mode", () => {
-  context.tracks = [recording, { ...recording, id: "verse-2", verse: 2 }];
+it("switches directly to another tapped verse during active single-verse repeat", () => {
+  context.tracks = [
+    recording,
+    { ...recording, id: "verse-2", verse: 2 },
+    { ...recording, id: "verse-3", verse: 3 },
+  ];
   context.audio.track = recording;
   context.audio.playing = true;
   context.audio.repeat = "verse";
   context.state.scriptureRepeatMode = "verse";
   const html = selectVerse(2);
   expect(html).toContain('aria-label="朗读方式：单节播放"');
-  expect(context.audio.playQueue).not.toHaveBeenCalled();
-  context.iconActions.get("朗读第 2 节")!();
-  expect(context.audio.playQueue).toHaveBeenCalledWith(context.tracks, 1);
+  expect(context.state.selectedVerse).toBe(2);
+  expect(context.state.followingNarration).toBe(true);
+  expect(context.audio.playQueue).toHaveBeenCalledExactlyOnceWith(
+    context.tracks,
+    1,
+  );
   expect(context.audio.setRepeat).not.toHaveBeenCalled();
+});
+it("does not restart single-verse repeat when tapping another verse covered by the active recording", () => {
+  const merged = {
+    ...recording,
+    id: "verse-2-3",
+    verse: 2,
+    coveredVerses: [2, 3],
+  };
+  context.tracks = [recording, merged];
+  context.audio.track = merged;
+  context.audio.playing = true;
+  context.audio.repeat = "verse";
+  context.state.scriptureRepeatMode = "verse";
+  selectVerse(3);
+  expect(context.state.selectedVerse).toBe(3);
+  expect(context.audio.playQueue).not.toHaveBeenCalled();
 });
 it("keeps bookmarks available in the header", () => {
   selectVerse(2);

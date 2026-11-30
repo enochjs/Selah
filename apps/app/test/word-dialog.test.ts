@@ -37,7 +37,8 @@ vi.mock("lucide-react-native", () => ({
   ChevronUp: () => null,
   Info: () => null,
   PencilLine: () => null,
-  Headphones: () => null,
+  Play: () => null,
+  Pause: () => null,
   Trash2: () => null,
 }));
 vi.mock("../src/shared/theme", () => ({
@@ -107,6 +108,17 @@ vi.mock("../src/shared/ui", () => ({
     ),
   inputStyle: () => ({}),
 }));
+vi.mock("../src/features/audio/AudioProvider", () => ({
+  useAudio: () => ({
+    playQueue: vi.fn(),
+    track: null,
+    playing: false,
+    toggle: vi.fn(),
+  }),
+}));
+vi.mock("../src/features/vocabulary/useSavedWordAudio", () => ({
+  useSavedWordAudio: () => vi.fn(),
+}));
 vi.mock("../src/features/vocabulary/WordPronunciationButton", () => ({
   WordPronunciationButton: () =>
     React.createElement("button", null, "Pronounce"),
@@ -169,6 +181,10 @@ it("keeps a saved note intact when opening an already saved word", () => {
 it("never clips a passage without offering a way to read its full text", () => {
   const html = render();
   expect(html).not.toContain('data-max-lines="2">Each with his family.');
+});
+it("shows an example verse play button for unsaved lookup passages", () => {
+  const html = render();
+  expect(html).toContain("Play verse");
 });
 
 it("keeps English fallback behind a disclosure when the reader prefers Chinese", () => {

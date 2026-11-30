@@ -44,6 +44,9 @@ it("follows narration only when started in this foreground reader, without steal
   expect(
     narrationVerseToFollow(track, { ...view, bookId: "john", chapter: 1 }),
   ).toBeNull();
+  expect(
+    narrationVerseToFollow({ ...track, versePreview: true }, view),
+  ).toBeNull();
 });
 it("only captures deliberate horizontal swipes, preserving vertical scrolling and long presses", () => {
   expect(captureChapterSwipe(28, 4, 180)).toBe(true);
