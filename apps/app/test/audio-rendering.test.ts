@@ -12,7 +12,9 @@ const harness = vi.hoisted(() => ({
   platform: { OS: "web" },
   loadArtwork: vi.fn(),
   listener: undefined as ((status: PlaybackStatus) => void) | undefined,
+  appStateListener: undefined as ((state: string) => void) | undefined,
   states: [] as unknown[],
+  stateSetters: [] as ((next: unknown) => void)[],
   memos: [] as { dependencies: unknown[]; value: unknown }[],
   status: {
     playing: false,
@@ -41,6 +43,8 @@ const harness = vi.hoisted(() => ({
   },
   notify: vi.fn(),
   rememberHymn: vi.fn(),
+  saveLastHymnPlayback: vi.fn(),
+  flushAppStorage: vi.fn(async () => {}),
   repeatMode: "off" as RepeatMode,
   scriptureRepeatMode: "off" as RepeatMode,
   setScriptureRepeatMode: vi.fn((mode: RepeatMode) => {
@@ -82,13 +86,11 @@ vi.mock("react", async (original) => ({
   useState: (initial: unknown) => {
     const index = harness.stateCursor++;
     if (!(index in harness.states)) harness.states[index] = initial;
-    return [
-      harness.states[index],
-      (next: unknown) => {
-        harness.states[index] =
-          typeof next === "function" ? next(harness.states[index]) : next;
-      },
-    ];
+    harness.stateSetters[index] ??= (next: unknown) => {
+      harness.states[index] =
+        typeof next === "function" ? next(harness.states[index]) : next;
+    };
+    return [harness.states[index], harness.stateSetters[index]];
   },
   useMemo: (create: () => unknown, dependencies: unknown[]) => {
     const index = harness.cursor++;
@@ -101,7 +103,21 @@ vi.mock("react", async (original) => ({
     return harness.memos[index].value;
   },
 }));
-vi.mock("react-native", () => ({ Platform: harness.platform }));
+vi.mock("react-native", () => ({
+  Platform: harness.platform,
+  AppState: {
+    currentState: "active",
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      harness.appStateListener = listener;
+      return {
+        remove() {
+          if (harness.appStateListener === listener)
+            harness.appStateListener = undefined;
+        },
+      };
+    },
+  },
+}));
 vi.mock("expo-asset", () => ({
   Asset: { loadAsync: harness.loadArtwork },
 }));
@@ -111,6 +127,7 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: async () => {},
 }));
 vi.mock("../src/state/app-store", () => ({
+  flushAppStorage: harness.flushAppStorage,
   useAppStore: Object.assign(
     (select: (state: unknown) => unknown) => select(harness),
     {
@@ -155,6 +172,7 @@ function value() {
 beforeEach(() => {
   harness.memos = [];
   harness.states = [];
+  harness.stateSetters = [];
   harness.effects = [];
   harness.cleanups = [];
   harness.platform.OS = "web";
@@ -166,6 +184,7 @@ beforeEach(() => {
     },
   ]);
   harness.listener = undefined;
+  harness.appStateListener = undefined;
   vi.clearAllMocks();
   harness.repeatMode = "off";
   harness.scriptureRepeatMode = "off";
@@ -704,4 +723,119 @@ it("records a published hymn in history only after the player confirms playback"
   status({ playing: true, currentTime: 0.2 });
   status({ currentTime: 0.4 });
   expect(harness.rememberHymn).toHaveBeenCalledExactlyOnceWith(published);
+});
+
+it("records hymn playback position, flushes on pause/seek/background/switch, and resumes from saved position", async () => {
+  const first: AudioTrack = {
+    ...hymn,
+    id: "hymn-a",
+    title: "奇异恩典",
+    duration: 240,
+  };
+  const second: AudioTrack = {
+    ...hymn,
+    id: "hymn-b",
+    title: "三一颂",
+    duration: 180,
+    source: { uri: "https://example.test/hymn-b.mp3" },
+  };
+  value().playQueue([first, second], 0, undefined, 45.5);
+  await vi.waitFor(() =>
+    expect(harness.player.seekTo).toHaveBeenCalledWith(45.5, 0, 0),
+  );
+  await vi.waitFor(() => expect(harness.player.play).toHaveBeenCalledOnce());
+
+  status({ playing: true, currentTime: 46.2, duration: 240 });
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      id: "hymn-a",
+      title: "奇异恩典",
+      position: 46.2,
+      duration: 240,
+      queueIds: ["hymn-a", "hymn-b"],
+    }),
+  );
+  // Small tick under 1 second should be throttled
+  const savesAfterStart = harness.saveLastHymnPlayback.mock.calls.length;
+  status({ playing: true, currentTime: 46.7, duration: 240 });
+  expect(harness.saveLastHymnPlayback).toHaveBeenCalledTimes(savesAfterStart);
+
+  // Explicit pause flushes immediately with exact position
+  status({ playing: true, currentTime: 52.3, duration: 240 });
+  value().toggle();
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "hymn-a", position: 52.3 }),
+  );
+  expect(harness.flushAppStorage).toHaveBeenCalled();
+
+  // Scrubbing while paused saves the scrubbed position immediately
+  harness.flushAppStorage.mockClear();
+  value().seek(118.4);
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "hymn-a", position: 118.4 }),
+  );
+  expect(harness.flushAppStorage).toHaveBeenCalledOnce();
+
+  // Backgrounding saves and flushes current position
+  harness.flushAppStorage.mockClear();
+  harness.player.currentTime = 120.5;
+  harness.appStateListener?.("background");
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "hymn-a", position: 120.5 }),
+  );
+  expect(harness.flushAppStorage).toHaveBeenCalledOnce();
+
+  // Changing repeat, rate, and volume while a hymn is active persists the updated settings
+  harness.flushAppStorage.mockClear();
+  value().setRepeat("shuffle", "hymn");
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "hymn-a", repeat: "shuffle" }),
+  );
+  expect(harness.flushAppStorage).toHaveBeenCalledOnce();
+
+  harness.flushAppStorage.mockClear();
+  value().setRate(1.25);
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "hymn-a", repeat: "shuffle", rate: 1.25 }),
+  );
+  expect(harness.flushAppStorage).toHaveBeenCalledOnce();
+
+  value().setVolume(0.6);
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      id: "hymn-a",
+      repeat: "shuffle",
+      rate: 1.25,
+      volume: 0.6,
+    }),
+  );
+
+  // Switching to scripture preserves the last hymn position and does not overwrite with scripture
+  harness.saveLastHymnPlayback.mockClear();
+  harness.player.currentTime = 121.0;
+  value().playQueue([verse], 0);
+  expect(harness.saveLastHymnPlayback).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ id: "hymn-a", position: 121 }),
+  );
+  await vi.waitFor(() => expect(harness.player.play).toHaveBeenCalledTimes(2));
+  status({ playing: true, currentTime: 6.0 });
+  expect(harness.saveLastHymnPlayback).toHaveBeenCalledTimes(1);
+});
+
+it("resets saved position to zero when the final hymn finishes naturally", async () => {
+  const only: AudioTrack = {
+    ...hymn,
+    id: "final-hymn",
+    title: "奇异恩典",
+    duration: 100,
+  };
+  value().playQueue([only]);
+  await vi.waitFor(() => expect(harness.player.play).toHaveBeenCalledOnce());
+  status({ playing: true, currentTime: 98.0, duration: 100 });
+  harness.flushAppStorage.mockClear();
+  status({ playing: false, didJustFinish: true, currentTime: 100, duration: 100 });
+  expect(harness.saveLastHymnPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: "final-hymn", position: 0, duration: 100 }),
+  );
+  expect(harness.flushAppStorage).toHaveBeenCalledOnce();
 });

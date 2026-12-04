@@ -2,16 +2,17 @@ import React, { useContext } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import {
+  Archive,
   BookMarked,
   Bookmark,
   ChevronRight,
   Download,
   Info,
-  MessageCircle,
   Settings,
   Sprout,
   type LucideIcon,
 } from "lucide-react-native";
+import { backupReminderState } from "../../domain/backup";
 import { getStudyPlan } from "../../domain/word-study";
 import { useAppStore } from "../../state/app-store";
 import { useI18n } from "../../shared/i18n";
@@ -22,12 +23,44 @@ import { Panel, Txt } from "../../shared/ui";
 
 export function ProfileScreen() {
   const { colors: c } = useTheme();
-  const { bi } = useI18n();
+  const { bi, locale } = useI18n();
   const words = useAppStore((s) => s.words);
   const reviews = useAppStore((s) => s.reviews);
   const bookmarks = useAppStore((s) => s.bookmarks);
+  const favoriteHymns = useAppStore((s) => s.favoriteHymns);
+  const musicPlaylists = useAppStore((s) => s.musicPlaylists);
+  const lastBackupAt = useAppStore((s) => s.lastBackupAt);
   const { openBookmarks } = useContext(ShellActionsContext);
   const due = getStudyPlan(words, reviews, 0).review.length;
+  const backupReminder = backupReminderState({
+    wordCount: words.length,
+    bookmarkCount: bookmarks.length,
+    favoriteHymnCount: favoriteHymns.length,
+    playlistCount: musicPlaylists.length,
+    lastBackupAt,
+  });
+  const formattedBackupDate = lastBackupAt
+    ? (() => {
+        const parsed = new Date(lastBackupAt);
+        if (!Number.isFinite(parsed.getTime())) return null;
+        return parsed.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        });
+      })()
+    : null;
+  const backupDescription = backupReminder.overdue
+    ? bi(
+        `已积累 ${backupReminder.totalRecords} 条记录，建议偶尔备份`,
+        `${backupReminder.totalRecords} records saved · consider backing up`,
+      )
+    : formattedBackupDate
+      ? bi(`上次备份 · ${formattedBackupDate}`, `Last backup · ${formattedBackupDate}`)
+      : bi(
+          "导出或恢复词汇、经文收藏与歌单",
+          "Export or restore words, bookmarks and playlists",
+        );
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -59,15 +92,6 @@ export function ProfileScreen() {
             first
           />
           <ProfileRow
-            icon={MessageCircle}
-            title={bi("情境英语", "English in context")}
-            description={bi(
-              "真人原声、跟读和场景练习",
-              "Real-life listening and speaking practice",
-            )}
-            onPress={() => router.push("/english")}
-          />
-          <ProfileRow
             icon={Bookmark}
             title={bi("经文收藏", "Saved verses")}
             description={bi(
@@ -87,6 +111,12 @@ export function ProfileScreen() {
             )}
             onPress={() => router.push("/downloads")}
             first
+          />
+          <ProfileRow
+            icon={Archive}
+            title={bi("备份与恢复", "Backup & restore")}
+            description={backupDescription}
+            onPress={() => router.push("/backup")}
           />
           <ProfileRow
             icon={Settings}

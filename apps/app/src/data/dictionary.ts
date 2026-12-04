@@ -5,6 +5,11 @@ import thaiChinese from "@selah/content/thai-dictionary-zh.json";
 import thaiScripture from "@selah/content/thai-scripture-glosses.json";
 import { normalizeWord } from "../domain/vocabulary";
 import type { DictionaryEntry } from "../domain/dictionary";
+import {
+  buildAccentPronunciations,
+  lookupOfflinePronunciations,
+  normalizeEcdictPhonetic,
+} from "./dictionary-pronunciations";
 
 // Managed by the Selah admin dictionary publishing workflow.
 export const dictionary: Record<
@@ -63,20 +68,41 @@ export function lookupOffline(
   if (language !== "en") return null;
   const bare = word.replace(/'s$/, "");
   const lemma = own(forms, bare) ?? bare;
+  const verified = lookupOfflinePronunciations(bare, lemma);
   const curated = own(dictionary, bare) ?? own(dictionary, lemma);
-  if (curated)
-    return { ...curated, word, lemma, source: "Selah", language: "zh" };
+  if (curated) {
+    const pronunciations = buildAccentPronunciations({
+      us: curated.phonetic || verified.us,
+      uk: verified.uk,
+    });
+    return {
+      ...curated,
+      word,
+      lemma,
+      phonetic: pronunciations[0]?.phonetic ?? curated.phonetic,
+      pronunciations,
+      source: "Selah",
+      language: "zh",
+    };
+  }
   const direct = own(offline, bare);
   const root = own(offline, lemma);
   const row = direct ?? root;
   if (!row) return null;
+  const ecdictPhonetic = normalizeEcdictPhonetic(row[1] ?? "");
+  const pronunciations = buildAccentPronunciations({
+    us: verified.us,
+    uk: verified.uk,
+    fallback: ecdictPhonetic || undefined,
+  });
   return {
     word,
     lemma,
     meaning:
       row[0] +
       (direct && root && lemma !== bare ? `\n\n${lemma}：${root[0]}` : ""),
-    phonetic: row[1] ? `/${row[1]}/` : "",
+    phonetic: pronunciations[0]?.phonetic ?? ecdictPhonetic,
+    pronunciations,
     type: row[2] || root?.[2] || "",
     source: "ECDICT",
     language: "zh",

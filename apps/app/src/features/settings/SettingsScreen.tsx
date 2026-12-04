@@ -97,6 +97,8 @@ export function SettingsScreen() {
       setLineHeight: state.setLineHeight,
       dailyGoal: state.dailyGoal,
       setDailyGoal: state.setDailyGoal,
+      showHomeVocabulary: state.showHomeVocabulary,
+      setShowHomeVocabulary: state.setShowHomeVocabulary,
     })),
   );
   const { state: offline, initializationError } = useOfflineAudio();
@@ -228,6 +230,63 @@ export function SettingsScreen() {
             />
           </SettingRow>
           <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel={bi(
+              "在首页显示今日记忆",
+              "Show vocabulary on Home",
+            )}
+            aria-checked={s.showHomeVocabulary}
+            onPress={() => s.setShowHomeVocabulary(!s.showHomeVocabulary)}
+            style={({ pressed }) => ({
+              minHeight: 56,
+              borderTopWidth: 1,
+              borderColor: c.border,
+              paddingVertical: 14,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 16,
+              opacity: pressed ? 0.65 : 1,
+            })}
+          >
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt style={{ fontFamily: fonts.medium, fontSize: 14 }}>
+                {bi("在首页显示今日记忆", "Show vocabulary on Home")}
+              </Txt>
+              <Txt style={{ color: c.textMuted, fontSize: 12, lineHeight: 17 }}>
+                {bi(
+                  "收藏生词后在首页显示今日记忆卡片",
+                  "Show today’s vocabulary card on Home after saving words",
+                )}
+              </Txt>
+            </View>
+            <View
+              style={{
+                width: 44,
+                height: 26,
+                padding: 3,
+                borderRadius: 13,
+                borderWidth: 1,
+                borderColor: s.showHomeVocabulary ? c.primary : c.textMuted,
+                backgroundColor: s.showHomeVocabulary
+                  ? c.primary
+                  : c.surfaceMuted,
+                alignItems: s.showHomeVocabulary ? "flex-end" : "flex-start",
+              }}
+            >
+              <View
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  backgroundColor: s.showHomeVocabulary
+                    ? c.surface
+                    : c.textMuted,
+                }}
+              />
+            </View>
+          </Pressable>
+          <Pressable
             accessibilityRole="button"
             accessibilityLabel={bi(
               "管理离线音频与存储空间",
@@ -273,8 +332,8 @@ export function SettingsScreen() {
             </Txt>
             <Txt style={{ color: c.textMuted, fontSize: 12, lineHeight: 19 }}>
               {bi(
-                "无需注册。卸载应用或清除浏览器站点数据，会删除生词、收藏和回顾记录。",
-                "No account needed. Uninstalling the app or clearing site data removes saved words, bookmarks, and review history.",
+                "无需注册。换机或卸载前，可在「我的 → 备份与恢复」导出全部生词、收藏与歌单。",
+                "No account needed. Before switching devices or uninstalling, export your words, bookmarks, and playlists in Backup & restore.",
               )}
             </Txt>
           </View>

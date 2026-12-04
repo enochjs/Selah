@@ -13,6 +13,7 @@ import { router } from "expo-router";
 import { useHymnCatalog } from "./useHymns";
 import { useCloudPlaylists } from "./useCloudPlaylists";
 import { LegacySongsPanel } from "./LegacySongsPanel";
+import { LastHymnCard } from "./LastHymnCard";
 import {
   MusicLibraryDialogs,
   type MusicLibraryAction,
@@ -87,7 +88,7 @@ export function MusicScreen() {
         contentContainerStyle={{
           paddingHorizontal: libraryGutter(width),
           paddingBottom: 28,
-          gap: 28,
+          gap: 24,
         }}
       >
         <Pressable
@@ -166,6 +167,7 @@ export function MusicScreen() {
             </Pressable>
           ))}
         </View>
+        <LastHymnCard tracks={hymns.tracks} catalogStatus={hymns.status} />
         <MusicSection title={bi("我的歌单", "My playlists")}>
           {playlists.length ? (
             playlists.map((playlist) => (

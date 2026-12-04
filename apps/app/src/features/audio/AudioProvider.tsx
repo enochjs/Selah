@@ -9,7 +9,7 @@ import React, {
   useRef,
   type PropsWithChildren,
 } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { Asset } from "expo-asset";
 import {
   useAudioPlayer,
@@ -23,7 +23,7 @@ import {
   trackPosition,
   trackDuration,
 } from "../../domain/audio-session";
-import { useAppStore } from "../../state/app-store";
+import { flushAppStorage, useAppStore } from "../../state/app-store";
 import { chapterTracks } from "./catalog";
 import { useHymnCatalog } from "./useHymns";
 import { createUpdateArtifactPort } from "../../data/update-artifact";
@@ -42,6 +42,9 @@ import { englishVersion } from "../../data/resource-info";
 import { downloadManager } from "../../data/offline-audio-runtime";
 import { canSkipNext, effectiveRepeatMode } from "../../domain/playback";
 import { activeLyricIndex, parseLyrics } from "../../domain/lyrics";
+import { resolveScripturePlayback } from "./scripture-playback";
+
+type PassageRepeat = "off" | "verse";
 
 // expo-audio's native patch routes system transport commands to our logical
 // queue while its single player continues to own the original chapter audio.
@@ -59,24 +62,33 @@ type AudioContextValue = {
   playing: boolean;
   buffering: boolean;
   repeat: RepeatMode;
+  passageRepeat: PassageRepeat;
   rate: number;
   volume: number;
   queue: AudioTrack[];
   index: number;
-  playQueue: (tracks: AudioTrack[], index?: number, repeat?: RepeatMode) => void;
+  playQueue: (
+    tracks: AudioTrack[],
+    index?: number,
+    repeat?: RepeatMode,
+    startPosition?: number,
+  ) => void;
   toggle: () => void;
   seek: (time: number) => void;
   playFrom: (time: number) => void;
   next: () => void;
   previous: () => void;
   setRepeat: (mode: RepeatMode, kind?: AudioTrack["kind"]) => void;
+  setPassageRepeat: (mode: PassageRepeat) => void;
   setRate: (rate: number) => void;
   setVolume: (volume: number) => void;
 };
 const AudioContext = createContext<AudioContextValue | null>(null);
-const AudioClockContext = createContext<ReturnType<
-  typeof useAudioPlayer
-> | null>(null);
+const AudioClockContext = createContext<{
+  player: ReturnType<typeof useAudioPlayer>;
+  playback: ReturnType<typeof createRangePlayback>;
+  session: AudioSession;
+} | null>(null);
 
 function saveRepeatPreference(kind: AudioTrack["kind"], mode: RepeatMode) {
   const state = useAppStore.getState();
@@ -96,12 +108,20 @@ export function AudioProvider({ children }: PropsWithChildren) {
     index: number;
   }>({ queue: [], index: 0 });
   const track = queue[index] ?? null;
-  const preferredRepeat = useAppStore((s) =>
+  const [passageRepeat, setPassageRepeatState] = useState<PassageRepeat>("off");
+  const savedRepeat = useAppStore((s) =>
     track?.kind === "scripture" ? s.scriptureRepeatMode : s.repeatMode,
   );
+  const preferredRepeat = track?.scripturePassage ? passageRepeat : savedRepeat;
   const repeat = effectiveRepeatMode(track, preferredRepeat);
   const [rate, setRate] = useState(1),
     [volume, setVolume] = useState(0.8);
+  const rateRef = useRef(rate);
+  const volumeRef = useRef(volume);
+  useEffect(() => {
+    rateRef.current = rate;
+    volumeRef.current = volume;
+  }, [rate, volume]);
   const notify = useAppStore((s) => s.notify);
   const rememberHymn = useAppStore((s) => s.rememberHymn);
   const playback = useMemo(() => createRangePlayback(player), [player]);
@@ -151,6 +171,14 @@ export function AudioProvider({ children }: PropsWithChildren) {
     currentHymns.current = hymnCatalog.tracks;
   }, [hymnCatalog.tracks]);
   const userAction = useRef(0);
+  const setPassageRepeat = useCallback(
+    (mode: PassageRepeat) => {
+      userAction.current++;
+      setPassageRepeatState(mode);
+      if (session.track?.scripturePassage) session.configure({ repeat: mode });
+    },
+    [session],
+  );
   useEffect(() => {
     if (hymnCatalog.status === "loading") return;
     let cancelled = false;
@@ -178,6 +206,21 @@ export function AudioProvider({ children }: PropsWithChildren) {
                 ) ?? null
               );
             try {
+              if (identity.scripturePassage) {
+                const playback = resolveScripturePlayback(
+                  {
+                    bookId: identity.bookId!,
+                    chapter: identity.chapter!,
+                    ...identity.scripturePassage,
+                  },
+                  identity.locale!,
+                  "passage",
+                );
+                return "tracks" in playback
+                  ? (playback.tracks.find((track) => track.id === identity.id) ??
+                      null)
+                  : null;
+              }
               return (
                 chapterTracks(
                   identity.bookId!,
@@ -204,10 +247,12 @@ export function AudioProvider({ children }: PropsWithChildren) {
         // user playback that starts while that source is resolving.
         setRate(restored.settings.rate);
         setVolume(restored.settings.volume);
-        saveRepeatPreference(
-          restored.queue[restored.index].kind,
-          restored.settings.repeat,
-        );
+        const restoredTrack = restored.queue[restored.index];
+        if (restoredTrack.scripturePassage)
+          setPassageRepeatState(
+            restored.settings.repeat === "verse" ? "verse" : "off",
+          );
+        else saveRepeatPreference(restoredTrack.kind, restored.settings.repeat);
         session.configure(restored.settings);
         await session.restoreQueue(
           restored.queue,
@@ -262,37 +307,121 @@ export function AudioProvider({ children }: PropsWithChildren) {
           track.locale === state.primaryLocale
         )
           return;
-        const tracks = chapterTracks(
-          track.bookId,
-          track.chapter,
-          state.primaryLocale,
-        );
+        const passage = track.scripturePassage
+          ? resolveScripturePlayback(
+              {
+                bookId: track.bookId,
+                chapter: track.chapter,
+                ...track.scripturePassage,
+              },
+              state.primaryLocale,
+              "passage",
+            )
+          : null;
+        const tracks = passage
+          ? ("tracks" in passage ? passage.tracks : [])
+          : chapterTracks(track.bookId, track.chapter, state.primaryLocale);
         void session.switchNarration(tracks).then((switched) => {
           if (
             switched ||
             useAppStore.getState().primaryLocale !== state.primaryLocale
           )
             return;
-          const missing =
-            track.verse !== undefined &&
-            isVerseMissing(
-              getChapterRecording(
-                track.bookId!,
-                track.chapter!,
-                state.primaryLocale,
-              ),
-              track.verse,
-            );
+          const missing = passage
+            ? "unavailable" in passage && passage.unavailable === "missing"
+            : track.verse !== undefined &&
+              isVerseMissing(
+                getChapterRecording(
+                  track.bookId!,
+                  track.chapter!,
+                  state.primaryLocale,
+                ),
+                track.verse,
+              );
+          const unaligned =
+            tracks.length > 0 ||
+            (passage &&
+              "unavailable" in passage &&
+              passage.unavailable === "unaligned");
           notify(
             missing
               ? "原录音未朗读本节，已暂停。 / This verse is not narrated in the source recording. Playback paused."
-              : tracks.length
+              : unaligned
                 ? "此语言暂无法定位同一经节，已暂停。可在顶部朗读入口播放整章。 / Cannot locate this verse in the selected language. Use the chapter controls to listen in full."
                 : "此语言的本章音频暂不可用，已暂停。 / Chapter audio is unavailable in the selected language. Playback paused.",
           );
         });
       }),
     [session, notify],
+  );
+  const lastSavedHymnRef = useRef<{ id: string; position: number } | null>(
+    null,
+  );
+  const wasPlayingHymnRef = useRef(false);
+  const mediaDurationRef = useRef<{ id: string; duration: number } | null>(
+    null,
+  );
+  const recordHymnPlayback = useCallback(
+    (
+      positionOverride?: number,
+      options?: {
+        flush?: boolean;
+        force?: boolean;
+        mediaDuration?: number;
+        repeat?: RepeatMode;
+        rate?: number;
+        volume?: number;
+      },
+    ) => {
+      const current = session.track;
+      if (!current || current.kind !== "hymn") return;
+      if (
+        positionOverride === undefined &&
+        (session.transitioning || session.playbackTrack?.id !== current.id)
+      )
+        return;
+      const rawPosition = positionOverride ?? session.position;
+      if (!Number.isFinite(rawPosition) || rawPosition < 0) return;
+      const fallbackDuration =
+        options?.mediaDuration &&
+        Number.isFinite(options.mediaDuration) &&
+        options.mediaDuration > 0
+          ? options.mediaDuration
+          : mediaDurationRef.current?.id === current.id
+            ? mediaDurationRef.current.duration
+            : 0;
+      const duration = trackDuration(current, fallbackDuration);
+      const clampedPosition =
+        duration > 0 ? Math.min(rawPosition, duration) : rawPosition;
+      const previous = lastSavedHymnRef.current;
+      if (
+        !options?.force &&
+        previous &&
+        previous.id === current.id &&
+        Math.abs(clampedPosition - previous.position) < 1
+      )
+        return;
+      lastSavedHymnRef.current = { id: current.id, position: clampedPosition };
+      const queueIds = session.queue
+        .filter((item) => item.kind === "hymn")
+        .map((item) => item.id);
+      const state = useAppStore.getState();
+      state.saveLastHymnPlayback?.({
+        id: current.id,
+        title: current.title,
+        position: clampedPosition,
+        ...(duration > 0 ? { duration } : {}),
+        ...(queueIds.length > 0 ? { queueIds } : {}),
+        repeat: options?.repeat ?? state.repeatMode,
+        rate: options?.rate ?? rateRef.current,
+        volume: options?.volume ?? volumeRef.current,
+        updatedAt: Date.now(),
+      });
+      if (options?.flush) {
+        void flushAppStorage?.().catch(() => {});
+      }
+    },
+    [session],
   );
   useEffect(() => {
     setAudioModeAsync({
@@ -301,28 +430,83 @@ export function AudioProvider({ children }: PropsWithChildren) {
       interruptionMode: "doNotMix",
     }).catch(() => notify("音频初始化失败 / Audio initialization failed"));
     const subscription = player.addListener("playbackStatusUpdate", (s) => {
-      void session.onStatus(playback.status(s));
+      const mapped = playback.status(s);
+      const current = session.track;
+      const active = session.playbackTrack;
+      const trackingHymn =
+        !mapped.error &&
+        current?.kind === "hymn" &&
+        !session.transitioning &&
+        active?.id === current.id;
+      if (trackingHymn) {
+        if (Number.isFinite(s.duration) && s.duration > 0) {
+          mediaDurationRef.current = { id: current.id, duration: s.duration };
+        }
+        const pos = trackPosition(active, mapped.currentTime);
+        if (mapped.didJustFinish) {
+          wasPlayingHymnRef.current = false;
+          recordHymnPlayback(0, {
+            force: true,
+            flush: true,
+            mediaDuration: s.duration,
+          });
+        } else if (mapped.playing) {
+          wasPlayingHymnRef.current = true;
+          recordHymnPlayback(pos, { mediaDuration: s.duration });
+        } else if (wasPlayingHymnRef.current) {
+          wasPlayingHymnRef.current = false;
+          recordHymnPlayback(pos, {
+            force: true,
+            flush: true,
+            mediaDuration: s.duration,
+          });
+        }
+      } else if (!mapped.playing) {
+        wasPlayingHymnRef.current = false;
+      }
+      void session.onStatus(mapped);
     });
+    const appStateSubscription = AppState?.addEventListener?.(
+      "change",
+      (nextState) => {
+        if (nextState !== "active") {
+          recordHymnPlayback(undefined, { force: true, flush: true });
+        }
+      },
+    );
     return () => {
+      recordHymnPlayback(undefined, { force: true, flush: true });
+      appStateSubscription?.remove();
       subscription.remove();
       session.dispose();
     };
-  }, [player, playback, session, notify]);
+  }, [player, playback, session, notify, recordHymnPlayback]);
   const playQueue = useCallback(
-    (tracks: AudioTrack[], selected = 0, mode?: RepeatMode) => {
+    (
+      tracks: AudioTrack[],
+      selected = 0,
+      mode?: RepeatMode,
+      startPosition?: number,
+    ) => {
       const target = tracks[selected];
       if (!target) return;
+      if (session.track?.kind === "hymn" && target.kind !== "hymn") {
+        wasPlayingHymnRef.current = false;
+        recordHymnPlayback(undefined, { force: true, flush: true });
+      }
       userAction.current++;
-      if (mode !== undefined) saveRepeatPreference(target.kind, mode);
+      if (mode !== undefined && !target.scripturePassage)
+        saveRepeatPreference(target.kind, mode);
       const state = useAppStore.getState();
-      const preference =
-        mode ??
-        (target.kind === "scripture"
-          ? state.scriptureRepeatMode
-          : state.repeatMode);
-      void session.playQueue(tracks, selected, preference);
+      const preference = target.scripturePassage
+        ? passageRepeat
+        : mode ??
+          (target.kind === "scripture"
+            ? state.scriptureRepeatMode
+            : state.repeatMode);
+      void session.playQueue(tracks, selected, preference, startPosition);
     },
-    [session],
+    [session, recordHymnPlayback, passageRepeat],
   );
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -339,9 +523,18 @@ export function AudioProvider({ children }: PropsWithChildren) {
     (mode: RepeatMode, kind = session.track?.kind ?? "hymn") => {
       userAction.current++;
       saveRepeatPreference(kind, mode);
-      if (session.track?.kind === kind) session.configure({ repeat: mode });
+      if (session.track?.kind === kind && !session.track.scripturePassage) {
+        session.configure({ repeat: mode });
+        if (kind === "hymn") {
+          recordHymnPlayback(undefined, {
+            force: true,
+            flush: true,
+            repeat: mode,
+          });
+        }
+      }
     },
-    [session],
+    [session, recordHymnPlayback],
   );
   const heardHymn =
     track?.kind === "hymn" &&
@@ -438,9 +631,13 @@ export function AudioProvider({ children }: PropsWithChildren) {
   const buffering = isBuffering || session.transitioning;
   const pauseForVideo = useCallback(() => {
     if (!session.isPlaying && !session.transitioning) return;
+    if (session.track?.kind === "hymn") {
+      wasPlayingHymnRef.current = false;
+      recordHymnPlayback(undefined, { force: true, flush: true });
+    }
     userAction.current++;
     session.pause();
-  }, [session]);
+  }, [session, recordHymnPlayback]);
   const value = useMemo<AudioContextValue>(
     () => ({
       prepareForUpdate,
@@ -451,6 +648,7 @@ export function AudioProvider({ children }: PropsWithChildren) {
       playing,
       buffering,
       repeat,
+      passageRepeat,
       rate,
       volume,
       playQueue,
@@ -496,18 +694,30 @@ export function AudioProvider({ children }: PropsWithChildren) {
                 ? "请配置资源服务地址 / Configure the resource server URL"
                 : "此节暂无可定位的音频 / No aligned audio for this verse",
             );
-        } else if (session.isPlaying) session.pause();
-        else if (didJustFinish) void session.playQueue(queue, index);
+        } else if (session.isPlaying) {
+          if (session.track?.kind === "hymn") {
+            wasPlayingHymnRef.current = false;
+            recordHymnPlayback(undefined, { force: true, flush: true });
+          }
+          session.pause();
+        } else if (didJustFinish && !track.scripturePassage)
+          void session.playQueue(queue, index);
         else void session.resume();
       },
       seek: (time) => {
         userAction.current++;
+        if (session.track?.kind === "hymn" && Number.isFinite(time)) {
+          recordHymnPlayback(Math.max(0, time), { force: true, flush: true });
+        }
         void session
           .seek(time)
           .catch(() => notify("无法跳转 / Could not seek"));
       },
       playFrom: (time) => {
         userAction.current++;
+        if (session.track?.kind === "hymn" && Number.isFinite(time)) {
+          recordHymnPlayback(Math.max(0, time), { force: true, flush: true });
+        }
         void session.playFrom(time);
       },
       next: () => {
@@ -519,15 +729,28 @@ export function AudioProvider({ children }: PropsWithChildren) {
         void session.previous();
       },
       setRepeat,
+      setPassageRepeat,
       setRate: (speed) => {
         userAction.current++;
+        rateRef.current = speed;
         setRate(speed);
         session.configure({ rate: speed });
+        if (session.track?.kind === "hymn") {
+          recordHymnPlayback(undefined, {
+            force: true,
+            flush: true,
+            rate: speed,
+          });
+        }
       },
       setVolume: (v) => {
         userAction.current++;
+        volumeRef.current = v;
         setVolume(v);
         session.configure({ volume: v });
+        if (session.track?.kind === "hymn") {
+          recordHymnPlayback(undefined, { force: true, volume: v });
+        }
       },
     }),
     [
@@ -540,18 +763,26 @@ export function AudioProvider({ children }: PropsWithChildren) {
       buffering,
       didJustFinish,
       repeat,
+      passageRepeat,
       rate,
       volume,
       session,
-      player,
       notify,
       playQueue,
+      recordHymnPlayback,
       setRepeat,
+      setPassageRepeat,
+      setRate,
+      setVolume,
     ],
+  );
+  const clockValue = useMemo(
+    () => ({ player, playback, session }),
+    [player, playback, session],
   );
   return (
     <AudioContext.Provider value={value}>
-      <AudioClockContext.Provider value={player}>
+      <AudioClockContext.Provider value={clockValue}>
         {children}
       </AudioClockContext.Provider>
     </AudioContext.Provider>
@@ -565,12 +796,14 @@ export function useAudio() {
 
 /** Subscribe only the lyric/progress views to clock ticks, keeping page trees stable. */
 export function useAudioProgress() {
-  const player = useContext(AudioClockContext);
-  if (!player) throw new Error("useAudioProgress requires AudioProvider");
-  const status = useAudioPlayerStatus(player);
+  const clock = useContext(AudioClockContext);
+  if (!clock) throw new Error("useAudioProgress requires AudioProvider");
+  const status = useAudioPlayerStatus(clock.player);
   const { track } = useAudio();
   return {
-    position: trackPosition(track, status.currentTime),
+    position: clock.session.transitioning
+      ? clock.session.position
+      : trackPosition(track, clock.playback.status(status).currentTime),
     duration: trackDuration(track, status.duration),
   };
 }

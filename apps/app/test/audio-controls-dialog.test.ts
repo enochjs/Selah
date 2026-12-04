@@ -33,6 +33,7 @@ const harness = vi.hoisted(() => ({
   toggle: vi.fn(),
   setRate: vi.fn(),
   setRepeat: vi.fn(),
+  setPassageRepeat: vi.fn(),
   setVolume: vi.fn(),
   previous: vi.fn(),
   next: vi.fn(),
@@ -356,5 +357,20 @@ it("reserves a 44px volume responder and keeps direct volume changes", () => {
   expect(harness.slider?.hitSlop?.bottom ?? 0).toBeGreaterThanOrEqual(2);
   harness.slider!.onValueChange(0.35);
   expect(harness.setVolume).toHaveBeenCalledWith(0.35);
+  expect(harness.playQueue).not.toHaveBeenCalled();
+});
+
+it("shares daily verse repeat from the global controls without changing reader repeat", () => {
+  harness.queue = [{
+    ...harness.queue[0],
+    kind: "scripture",
+    verse: 16,
+    scripturePassage: { verse: 16, endVerse: 17 },
+  }];
+  harness.index = 0;
+  expect(render()).not.toContain("整章循环");
+  harness.actions.find((action) => action.label === "单句循环")!.onPress();
+  expect(harness.setPassageRepeat).toHaveBeenCalledExactlyOnceWith("verse");
+  expect(harness.setRepeat).not.toHaveBeenCalled();
   expect(harness.playQueue).not.toHaveBeenCalled();
 });

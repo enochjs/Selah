@@ -15,6 +15,18 @@ const https = (v) => {
     return false;
   }
 };
+const dailyVerseArtworkThemes = Object.freeze([
+  "新生",
+  "牧养",
+  "平安",
+  "盼望",
+  "光",
+  "话语",
+  "丰收",
+  "安息",
+  "同在",
+  "恩典",
+]);
 function isDateKey(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     return false;
@@ -185,6 +197,7 @@ function publishedDailyVerseCatalog(catalog) {
   };
 }
 module.exports = {
+  dailyVerseArtworkThemes,
   isDateKey,
   localDateKey,
   addDays,

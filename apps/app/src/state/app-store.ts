@@ -53,11 +53,21 @@ import {
   type ReadingPosition,
 } from "../domain/reading";
 import {
+  mergeBackupState,
+  replaceBackupState,
+  type BackupData,
+  type BackupRestoreMode,
+  type BackupSource,
+} from "../domain/backup";
+import {
   addHymnReference,
   moveHymnReference,
   playlistName,
+  restoreLastHymnPlayback,
   restoreMusicLibrary,
   restoreRecentHymns,
+  sanitizeLastHymnPlayback,
+  type LastHymnPlayback,
   type RecentHymn,
   restorePlaylistSelection,
   type MusicPlaylistSelection,
@@ -85,6 +95,11 @@ interface AppState {
   followingNarration: boolean;
   recentReadings: ReadingPosition[];
   dailyGoal: number;
+  showHomeVocabulary: boolean;
+  setShowHomeVocabulary: (show: boolean) => void;
+  lastBackupAt: string | null;
+  recordBackupExport: (at?: string) => void;
+  restoreBackup: (data: BackupData, mode: BackupRestoreMode) => void;
   words: VocabularyWord[];
   reviews: ReviewRecord[];
   activeStudyMode: StudyMode | null;
@@ -97,7 +112,9 @@ interface AppState {
   songs: CustomSong[];
   favoriteHymns: HymnReference[];
   recentHymns: RecentHymn[];
+  lastHymnPlayback: LastHymnPlayback | null;
   rememberHymn: (hymn: HymnReference, playedAt?: number) => void;
+  saveLastHymnPlayback: (playback: LastHymnPlayback) => void;
   musicPlaylists: MusicPlaylist[];
   currentMusicPlaylist: MusicPlaylistSelection | null;
   setCurrentMusicPlaylist: (selection: MusicPlaylistSelection | null) => void;
@@ -185,26 +202,6 @@ function recordRecall(state: AppState, id: string, rating: ReviewRating) {
 }
 
 const studyModes = ["learn", "review", "spelling"] as const;
-const seedWords = () => [
-  createWord(
-    "shepherd",
-    "牧人；牧羊人",
-    "Psalms 23:1",
-    "The Lord is my shepherd, I lack nothing.",
-  ),
-  createWord(
-    "righteousness",
-    "公义；正直",
-    "Psalms 23:3",
-    "He guides me along the right paths for his name’s sake.",
-  ),
-  createWord(
-    "grace",
-    "恩典；优雅",
-    "John 1:16",
-    "Out of his fullness we have all received grace in place of grace already given.",
-  ),
-];
 type PersistedAppState = Omit<
   AppState,
   | "hydrated"
@@ -216,10 +213,10 @@ type PersistedAppState = Omit<
   | "activeStudyMode"
 >;
 
-// Scrolling rewrites only the reading position; coalesce those saves instead of
-// serialising the whole library on every pause.
+// Scrolling and hymn progress rewrite frequently; coalesce those saves instead of
+// serialising the whole library on every tick or pause.
 const appStorage = createAppStorage<PersistedAppState>(undefined, {
-  deferrableKeys: ["readingPosition", "recentReadings"],
+  deferrableKeys: ["readingPosition", "recentReadings", "lastHymnPlayback"],
 });
 
 /** Persists any deferred reading position immediately (call when backgrounding). */
@@ -247,7 +244,35 @@ export const useAppStore = create<AppState>()(
       followingNarration: false,
       recentReadings: [],
       dailyGoal: 10,
-      words: seedWords(),
+      showHomeVocabulary: true,
+      setShowHomeVocabulary: (showHomeVocabulary) =>
+        set({ showHomeVocabulary }),
+      lastBackupAt: null,
+      recordBackupExport: (at = new Date().toISOString()) =>
+        set({ lastBackupAt: at }),
+      restoreBackup: (data, mode) =>
+        set((s) => {
+          const restored =
+            mode === "replace"
+              ? replaceBackupState(data)
+              : mergeBackupState(s as BackupSource, data);
+          const selectedPlaylist = s.currentMusicPlaylist;
+          const currentPlaylist =
+            selectedPlaylist?.kind === "personal" &&
+            !restored.musicPlaylists.some(
+              (playlist) => playlist.id === selectedPlaylist.id,
+            )
+              ? null
+              : selectedPlaylist;
+          return {
+            ...restored,
+            studySessions: { learn: null, review: null, spelling: null },
+            activeStudyMode: null,
+            readingRequest: null,
+            currentMusicPlaylist: currentPlaylist,
+          };
+        }),
+      words: [],
       reviews: [],
       activeStudyMode: null,
       setActiveStudyMode: (activeStudyMode) => set({ activeStudyMode }),
@@ -259,6 +284,7 @@ export const useAppStore = create<AppState>()(
       songs: [],
       favoriteHymns: [],
       recentHymns: [],
+      lastHymnPlayback: null,
       rememberHymn: ({ id, title }, playedAt = Date.now()) =>
         set((s) => ({
           recentHymns: [
@@ -266,6 +292,10 @@ export const useAppStore = create<AppState>()(
             ...s.recentHymns.filter((h) => h.id !== id),
           ].slice(0, 60),
         })),
+      saveLastHymnPlayback: (playback) => {
+        const sanitized = sanitizeLastHymnPlayback(playback);
+        if (sanitized) set({ lastHymnPlayback: sanitized });
+      },
       musicPlaylists: [],
       currentMusicPlaylist: null,
       setCurrentMusicPlaylist: (currentMusicPlaylist) =>
@@ -622,7 +652,11 @@ export const useAppStore = create<AppState>()(
         })),
       addSong: (song) => set((s) => ({ songs: [...s.songs, song] })),
       removeSong: (id) =>
-        set((s) => ({ songs: s.songs.filter((t) => t.id !== id) })),
+        set((s) => ({
+          songs: s.songs.filter((t) => t.id !== id),
+          lastHymnPlayback:
+            s.lastHymnPlayback?.id === id ? null : s.lastHymnPlayback,
+        })),
       toggleFavoriteHymn: (hymn) =>
         set((s) => ({
           favoriteHymns: s.favoriteHymns.some((item) => item.id === hymn.id)
@@ -745,6 +779,7 @@ export const useAppStore = create<AppState>()(
               : "off",
           ...restoreMusicLibrary(saved.favoriteHymns, saved.musicPlaylists),
           recentHymns: restoreRecentHymns(saved.recentHymns),
+          lastHymnPlayback: restoreLastHymnPlayback(saved.lastHymnPlayback),
           currentMusicPlaylist: restorePlaylistSelection(
             saved.currentMusicPlaylist,
           ),
@@ -765,6 +800,12 @@ export const useAppStore = create<AppState>()(
             typeof saved.comparisonVersionId === "string"
               ? saved.comparisonVersionId
               : null,
+          showHomeVocabulary:
+            typeof saved.showHomeVocabulary === "boolean"
+              ? saved.showHomeVocabulary
+              : true,
+          lastBackupAt:
+            typeof saved.lastBackupAt === "string" ? saved.lastBackupAt : null,
           readingRequest: null,
           followingNarration: false,
           readerChromeHidden: false,

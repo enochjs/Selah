@@ -7,6 +7,7 @@ import {
 export interface LoopRange {
   startTime: number;
   endTime: number;
+  repeat?: false;
 }
 export interface AudioPort {
   replace(source: AudioTrack["source"]): void;
@@ -15,6 +16,7 @@ export interface AudioPort {
   pause(): void;
   configure(settings: { volume: number; rate: number; loop: boolean }): void;
   readonly handlesLoopRange?: boolean;
+  readonly handlesStopRange?: boolean;
   setLoopRange?(range: LoopRange | null): Promise<void>;
   dispose?(): void;
   readonly currentTime: number;
@@ -142,7 +144,8 @@ export class AudioSession {
     if (!this.port.setLoopRange) return null;
     if (
       range?.startTime !== this.loopRange?.startTime ||
-      range?.endTime !== this.loopRange?.endTime
+      range?.endTime !== this.loopRange?.endTime ||
+      range?.repeat !== this.loopRange?.repeat
     ) {
       this.loopRange = range;
       this.rangeChange = this.port.setLoopRange(range);
@@ -150,15 +153,28 @@ export class AudioSession {
     // A resumed selection must also await an unchanged but still pending range.
     return this.rangeChange;
   }
+  private rangeFor(playback: AudioTrack, queue: AudioTrack[]): LoopRange | null {
+    if (this.repeat === "verse" && playback.endTime !== undefined)
+      return { startTime: playback.startTime ?? 0, endTime: playback.endTime };
+    if (!playback.scripturePassage || !this.port.handlesStopRange) return null;
+    const first = this.playbackFor(queue[0]);
+    const last = this.playbackFor(queue[queue.length - 1]);
+    return last.endTime === undefined
+      ? null
+      : { startTime: first.startTime ?? 0, endTime: last.endTime, repeat: false };
+  }
   async playQueue(
     queue: AudioTrack[],
     index = 0,
     repeat = this.preferredRepeat,
+    startPosition = 0,
   ): Promise<void> {
     if (!queue[index]) return;
     this.preferredRepeat = repeat;
     this.shuffleOrder = [];
-    await this.select(queue, index);
+    const safeStart =
+      Number.isFinite(startPosition) && startPosition > 0 ? startPosition : 0;
+    await this.select(queue, index, safeStart, true);
   }
   /** Restore an update checkpoint without starting playback. */
   async restoreQueue(queue: AudioTrack[], index: number, position: number): Promise<void> {
@@ -234,21 +250,19 @@ export class AudioSession {
         this.port.replace(source);
         this.source = key;
       }
-      const range =
-        this.repeat === "verse" && playback.endTime !== undefined
-          ? { startTime: playback.startTime ?? 0, endTime: playback.endTime }
-          : null;
-      const changingRange = this.updateLoopRange(range);
+      const changingRange = this.updateLoopRange(this.rangeFor(playback, queue));
       if (changingRange) {
         await changingRange;
         if (generation !== this.request) return;
       }
       this.applySettings();
       const duration = trackDuration(playback);
+      const clamped =
+        duration > 0 ? Math.min(position, duration) : Math.max(0, position);
       const relative =
-        this.repeat === "verse" && duration && position >= duration - 0.02
+        this.repeat === "verse" && duration && clamped >= duration - 0.02
           ? 0
-          : Math.max(0, position);
+          : Math.max(0, clamped);
       this.pendingPosition = relative;
       await this.port.seekTo(
         start === "chapter-start" ? 0 : (playback.startTime ?? 0) + relative,
@@ -299,7 +313,10 @@ export class AudioSession {
         this.port.currentTime >= track.endTime - 0.02 &&
         this.repeat === "verse")
     ) {
-      await this.select(this.queue, this.index);
+      await this.select(
+        this.queue,
+        this.ended && track.scripturePassage ? 0 : this.index,
+      );
       return;
     }
     this.wantsPlayback = true;
@@ -457,7 +474,8 @@ export class AudioSession {
     const crossedBoundary =
       boundary !== undefined &&
       status.playing &&
-      status.currentTime >= boundary - 0.015;
+      !(next === null && track.scripturePassage && this.port.handlesStopRange) &&
+      status.currentTime >= boundary - (track.scripturePassage ? 0 : 0.015);
     if (!crossedBoundary && !status.didJustFinish) return;
     if (
       this.repeat === "chapter" &&
@@ -473,6 +491,7 @@ export class AudioSession {
       if (
         this.repeat === "off" &&
         this.track?.kind === "scripture" &&
+        !this.track.scripturePassage &&
         this.continueQueue
       ) {
         // Verse timing can end before the original recording. Let the chapter

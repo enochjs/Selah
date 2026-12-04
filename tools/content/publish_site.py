@@ -19,7 +19,7 @@ from joint_boundaries import verified_joint_proofs
 from alignment_contract import CLOCK_EDGE_RECIPE,PHRASE_EDGE_RECIPE,READING_ORDER_RECIPE,FRAGMENT_RECIPE,CONTEXT_PADDING_RECIPE,CONTEXT_PADDING_RECIPES
 from alignment_contract import REVIEWED_BOUNDARY_RECIPE,REVIEWED_SOURCE_RECIPES
 from alignment_contract import REVIEWED_WEAK_RECIPES,REVIEWED_NUMERIC_SOURCE_RECIPE,REVIEWED_PARTIAL_SOURCE_RECIPES,REVIEWED_BACKGROUND_SOURCE_RECIPE,REVIEWED_NUMBERED_SOURCE_RECIPE,REVIEWED_HUMAN_PARTIAL_RECIPE
-from alignment_contract import REVIEWED_NEHEMIAH7_USER_RECIPE,REVIEWED_NEHEMIAH7_SOURCE_RECIPE,REVIEWED_NEXT_CHAPTER_SOURCE_RECIPE,REVIEWED_COMPANION_FRAGMENT_RECIPE,REVIEWED_TERMINAL_SOURCE_FRAGMENT_RECIPE,REVIEWED_MISSING_SOURCE_FRAGMENT_RECIPE,REVIEWED_ABSENT_FRAGMENT_RECIPE,REVIEWED_NUMERIC_USER_RECIPE
+from alignment_contract import REVIEWED_NEHEMIAH7_USER_RECIPE,REVIEWED_NEHEMIAH7_SOURCE_RECIPE,REVIEWED_NEXT_CHAPTER_SOURCE_RECIPE,REVIEWED_COMPANION_FRAGMENT_RECIPE,REVIEWED_TERMINAL_SOURCE_FRAGMENT_RECIPE,REVIEWED_MISSING_SOURCE_FRAGMENT_RECIPE,REVIEWED_ABSENT_FRAGMENT_RECIPE,REVIEWED_NUMERIC_USER_RECIPE,ZH_BOUNDARY_RECOVERY_RECIPE
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -73,7 +73,8 @@ def recording_entry(receipt, artifact, text_sha):
                 and not (recipe==INDIVIDUAL_REVIEW_RECIPE and artifact.get('individualBoundaryReview',{}).get('baseRecipe')==NUMERIC_REVIEW_RECIPE)
                 and ('numericAlignmentPolicy' in artifact or 'numericBaseRecipe' in artifact))
             or (recipe == NUMERIC_REVIEW_RECIPE and artifact.get('accepted') and not verified_numeric_files(artifact))
-            or (recipe not in {PARTIAL_REVIEW_RECIPE,*REVIEWED_PARTIAL_SOURCE_RECIPES} and not (recipe==CASE_REVIEW_RECIPE and artifact.get('caseBaseRecipe')==PARTIAL_REVIEW_RECIPE)
+            or (recipe != ZH_BOUNDARY_RECOVERY_RECIPE and 'zhBoundaryRecovery' in artifact)
+            or (recipe not in {PARTIAL_REVIEW_RECIPE,*REVIEWED_PARTIAL_SOURCE_RECIPES,ZH_BOUNDARY_RECOVERY_RECIPE} and not (recipe==CASE_REVIEW_RECIPE and artifact.get('caseBaseRecipe')==PARTIAL_REVIEW_RECIPE)
                 and ('missingVerses' in artifact or 'confirmedCoverage' in artifact))
             or (recipe == PARTIAL_REVIEW_RECIPE and artifact.get('accepted')
                 and not verified_partial_files(artifact))
@@ -140,6 +141,10 @@ def publish_locked(snapshot, root):
                 artifact_path = snapshot / 'alignment' / (key.replace(':', '__') + '.json')
                 artifact = json.loads(artifact_path.read_text()) if artifact_path.is_file() else None
                 entry = recording_entry(receipts[key], artifact, text_sha)
+                if entry['alignmentStatus'] in {'aligned', 'partial'} and artifact.get('qualityRecipe') == ZH_BOUNDARY_RECOVERY_RECIPE:
+                    from zh_boundary_recovery import verify_zh_recovery_media
+                    if not verify_zh_recovery_media(artifact, root / 'storage/resources/media' / (receipts[key]['sha256'] + '.mp3')):
+                        raise ValueError('Chinese recovery PCM proof did not verify: ' + key)
                 if entry['alignmentStatus'] in {'aligned','partial'} and artifact.get('qualityRecipe') in REVIEWED_WEAK_RECIPES:
                     from reviewed_weak_boundaries import verify_reviewed_weak_output_media
                     if not verify_reviewed_weak_output_media(artifact,root / 'storage/resources/media' / (receipts[key]['sha256']+'.mp3')):
@@ -247,6 +252,12 @@ def publish_locked(snapshot, root):
                    'license': 'Original source terms; no additional redistribution license granted'},
         },
     }
+    metadata_path = snapshot / 'audio-source-metadata.json'
+    if metadata_path.is_file():
+        overrides = json.loads(metadata_path.read_text())
+        for locale, fields in overrides.get('versions', {}).items():
+            if locale in manifest['versions'] and isinstance(fields, dict):
+                manifest['versions'][locale].update(fields)
     resources = root / 'storage/resources'
     content = root / 'packages/content/data'
     previous = json.loads((content / 'resource-manifest.json').read_text())

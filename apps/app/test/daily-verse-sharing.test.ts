@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dailyArtworkIndex,
   layoutShareText,
   wrapShareText,
   estimateShareText,
@@ -67,3 +68,35 @@ describe("daily verse image layout", () => {
     ).toBe("和合本");
   });
 });
+
+it("rotates across month boundaries without repeating any of the 38 backgrounds", () => {
+  const first = Date.UTC(2026, 11, 4);
+  const dateAt = (offset: number) =>
+    new Date(first + offset * 86400000).toISOString().slice(0, 10);
+  expect(
+    new Set(
+      Array.from({ length: 38 }, (_, index) =>
+        dailyArtworkIndex(dateAt(index), 38),
+      ),
+    ).size,
+  ).toBe(38);
+  expect(dailyArtworkIndex(dateAt(38), 38)).toBe(
+    dailyArtworkIndex(dateAt(0), 38),
+  );
+  expect(dailyArtworkIndex(dateAt(-1), 38)).toBe(
+    dailyArtworkIndex(dateAt(37), 38),
+  );
+});
+
+it.each(["square", "portrait"] as const)(
+  "reserves a separate photo with a short transition for %s",
+  (format) => {
+    const layout = layoutShareText(payload, format);
+    expect(layout.photoY).toBeGreaterThan(layout.dateY + 22);
+    expect(layout.photoY + layout.photoHeight).toBe(layout.height);
+    expect(layout.photoBlendHeight).toBeLessThanOrEqual(
+      layout.photoHeight * 0.21,
+    );
+    expect(layout.photoHeight / layout.height).toBeGreaterThan(0.29);
+  },
+);

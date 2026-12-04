@@ -4,21 +4,32 @@ import ExpoModulesCore
 public final class AudioRangesModule: Module {
   private var loops: [ObjectIdentifier: ChapterLoop] = [:]
 
+  private func setRange(_ player: AVPlayer, start: Double, end: Double, repeats: Bool) throws {
+    guard start.isFinite, end.isFinite, start >= 0, end > start,
+      player.currentItem != nil else {
+      throw NSError(domain: "SelahAudioRanges", code: 1,
+        userInfo: [NSLocalizedDescriptionKey: "Invalid chapter playback range"])
+    }
+    let key = ObjectIdentifier(player)
+    loops.removeValue(forKey: key)?.clear()
+    loops[key] = ChapterLoop(player: player, start: start, end: end, repeats: repeats)
+  }
+
   public func definition() -> ModuleDefinition {
     Name("SelahAudioRanges")
 
     AsyncFunction("setRange") { (shared: SharedRef<AVPlayer>, start: Double?, end: Double?) -> Double in
       let player = shared.ref
-      let key = ObjectIdentifier(player)
-      self.loops.removeValue(forKey: key)?.clear()
       if let start, let end {
-        guard start.isFinite, end.isFinite, start >= 0, end > start,
-          player.currentItem != nil else {
-          throw NSError(domain: "SelahAudioRanges", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "Invalid chapter loop range"])
-        }
-        self.loops[key] = ChapterLoop(player: player, start: start, end: end)
+        try self.setRange(player, start: start, end: end, repeats: true)
+      } else {
+        self.loops.removeValue(forKey: ObjectIdentifier(player))?.clear()
       }
+      return 0
+    }.runOnQueue(.main)
+
+    AsyncFunction("setStopRange") { (shared: SharedRef<AVPlayer>, start: Double, end: Double) -> Double in
+      try self.setRange(shared.ref, start: start, end: end, repeats: false)
       return 0
     }.runOnQueue(.main)
 

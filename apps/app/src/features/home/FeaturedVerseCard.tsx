@@ -1,9 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import {
-  useDailyVerse,
-  useDailyVerseImage,
-} from "../daily-verse/useDailyVerse";
+import { useDailyVerse } from "../daily-verse/useDailyVerse";
 import { DailyVerseCard } from "../daily-verse/DailyVerseCard";
 import { DailyVerseArchiveDialog } from "../daily-verse/DailyVerseArchiveDialog";
 import { ShareDailyVerseDialog } from "../daily-verse/ShareDailyVerseDialog";
@@ -13,11 +10,12 @@ import {
   type DailyShareSession,
 } from "../../domain/daily-verse-share-session";
 import { useI18n } from "../../shared/i18n";
+import { ShellActionsContext } from "../../shared/shell-actions-context";
 import { Panel, Txt } from "../../shared/ui";
 
 export function FeaturedVerseCard() {
   const daily = useDailyVerse();
-  const imageUri = useDailyVerseImage(daily.entry?.imageId);
+  const { setHomeScriptureControlsActive } = useContext(ShellActionsContext);
   const { bi } = useI18n();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveMounted, setArchiveMounted] = useState(false);
@@ -34,16 +32,14 @@ export function FeaturedVerseCard() {
     )
       pendingShare.current = null;
   }, [daily.catalog]);
-  const image = daily.catalog.images.find(
-    (image) => image.id === daily.entry?.imageId,
-  );
   return (
     <View style={{ flexGrow: 1 }}>
-      {daily.entry && image ? (
+      {daily.entry ? (
         <DailyVerseCard
           entry={daily.entry}
-          imageUri={imageUri}
+          catalog={daily.catalog}
           stale={daily.stale}
+          onPlaybackOwnershipChange={setHomeScriptureControlsActive}
           onArchive={() => {
             setArchiveMounted(true);
             setArchiveOpen(true);

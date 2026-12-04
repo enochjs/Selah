@@ -177,6 +177,43 @@ class SitePipelineTests(unittest.TestCase):
             os.utime(report, ns=(report.stat().st_atime_ns, report.stat().st_mtime_ns + 1_000_000))
             self.assertNotEqual(site_pipeline.alignment_revision(snapshot), before)
 
+    def test_fresh_boundary_review_selects_unaligned_or_unaccepted_recordings(self):
+        import boundary_review
+        from alignment_contract import BOUNDARY_REVIEW_RECIPE
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory)
+            for name in ['recordings', 'alignment']:
+                (snapshot / name).mkdir()
+            (snapshot / 'bible.json').write_text(json.dumps([{'id': 'genesis', 'chapters':
+                [[{'number': 1, 'en': '', 'zh': '起初神创造天地。'}]] * 4}]))
+            for chapter in range(1, 5):
+                key = f'genesis:{chapter}:zh'
+                filename = key.replace(':', '__') + '.json'
+                sha = f'{chapter:064d}'
+                (snapshot / 'recordings' / filename).write_text(json.dumps(
+                    {'key': key, 'locale': 'zh', 'chapter': chapter, 'sha256': sha}))
+                if chapter == 2:
+                    (snapshot / 'alignment' / filename).write_text(json.dumps(
+                        {'key': key, 'accepted': True, 'sourceAudioSha256': sha,
+                         'qualityRecipe': BOUNDARY_REVIEW_RECIPE}))
+                elif chapter == 3:
+                    (snapshot / 'alignment' / filename).write_text(json.dumps(
+                        {'key': key, 'accepted': False, 'sourceAudioSha256': sha,
+                         'qualityRecipe': BOUNDARY_REVIEW_RECIPE}))
+                elif chapter == 4:
+                    (snapshot / 'alignment' / filename).write_text(json.dumps(
+                        {'key': key, 'accepted': True, 'sourceAudioSha256': '0' * 64,
+                         'qualityRecipe': BOUNDARY_REVIEW_RECIPE}))
+            seen = []
+            class Aligner:
+                def __init__(self, locale, path): pass
+                def align_recording(self, receipt, verses, **options):
+                    seen.append(receipt['key'])
+                    return {'accepted': True, 'issues': []}
+            with patch.object(boundary_review, 'BoundaryAligner', Aligner), contextlib.redirect_stdout(io.StringIO()):
+                align_site.run(snapshot, 'zh', fresh_boundary_review=True)
+            self.assertEqual(seen, ['genesis:1:zh', 'genesis:4:zh'])
+
 
 if __name__ == '__main__':
     unittest.main()

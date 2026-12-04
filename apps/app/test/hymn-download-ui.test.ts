@@ -142,7 +142,7 @@ it("lists downloaded songs independently of Bible language and plays only comple
     status: "paused",
   };
   const html = draw(React.createElement(OfflineHymnsSection));
-  expect(html).toContain("诗歌下载");
+  expect(html).toContain("2 首");
   expect(html).toContain("离线可用");
   expect(html).toContain("已暂停");
   await press("离线播放 新歌");
@@ -153,4 +153,82 @@ it("lists downloaded songs independently of Bible language and plays only comple
   expect(
     ui.actions.find((action) => action.label === "离线播放 未完成")?.disabled,
   ).toBe(true);
+});
+
+it("shows completed songs out of the total in the standalone downloads list", () => {
+  ui.offline.chapters[item.key] = { ...item, status: "complete" };
+  const pending = {
+    ...item,
+    key: "hymn:pending",
+    hymn: { ...hymn, id: "pending", titleZh: "未完成" },
+  };
+  ui.offline.chapters[pending.key] = { ...pending, status: "paused" };
+  const section = () =>
+    draw(React.createElement(OfflineHymnsSection, { standalone: true }));
+
+  expect(section()).toContain("1 / 2 首已下载");
+  ui.offline.chapters[pending.key] = { ...pending, status: "complete" };
+  expect(section()).toContain("2 / 2 首已下载");
+});
+
+it("finds an English title in the Chinese interface and plays the filtered offline queue", async () => {
+  const second = {
+    ...item,
+    key: "hymn:another",
+    hymn: {
+      ...hymn,
+      id: "another",
+      titleZh: "另一首",
+      titleEn: "Another song",
+    },
+  };
+  ui.offline.chapters[item.key] = { ...item, status: "complete" };
+  ui.offline.chapters[second.key] = { ...second, status: "complete" };
+  const section = () =>
+    draw(React.createElement(OfflineHymnsSection, { standalone: true }));
+  expect(section()).toContain("另一首");
+  ui.inputs
+    .find((input) => input.accessibilityLabel === "搜索歌名")
+    ?.onChangeText("  NEW SONG ");
+  expect(section()).not.toContain("另一首");
+  await press("离线播放 新歌");
+  expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(
+    [expect.objectContaining({ id: hymn.id })],
+    0,
+  );
+  await press("清除搜索");
+  expect(section()).toContain("另一首");
+});
+
+it("searches all 126 download records beyond the first render window", () => {
+  ui.offline.chapters = Object.fromEntries(
+    Array.from({ length: 126 }, (_, index) => {
+      const id = `song-${index + 1}`;
+      const key = `hymn:${id}`;
+      return [
+        key,
+        {
+          ...item,
+          key,
+          hymn: {
+            ...hymn,
+            id,
+            titleZh: `诗歌 ${index + 1}`,
+            titleEn: `Song ${index + 1}`,
+          },
+          status: "complete",
+        },
+      ];
+    }),
+  );
+  const section = () => draw(React.createElement(OfflineHymnsSection));
+  const firstWindow = section();
+  expect(firstWindow).toContain("126 首");
+  expect(ui.listSizes).toEqual([126]);
+  expect(firstWindow).not.toContain("诗歌 126");
+  ui.inputs
+    .find((input) => input.accessibilityLabel === "搜索歌名")!
+    .onChangeText("song 126");
+  expect(section()).toContain("诗歌 126");
+  expect(ui.listSizes).toEqual([126, 1]);
 });

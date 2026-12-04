@@ -2,6 +2,7 @@ import React, { useState, type ReactNode } from "react";
 import { View, Pressable, Linking } from "react-native";
 import { Info, ChevronDown, ChevronUp } from "lucide-react-native";
 import license from "@selah/content/dictionary-license.json";
+import pronunciationLicense from "@selah/content/dictionary-pronunciations-license.json";
 import type { DictionaryEntry } from "../../domain/dictionary";
 import { useI18n } from "../../shared/i18n";
 import { Txt } from "../../shared/ui";
@@ -61,10 +62,36 @@ export function WordSources({
           )}
           <Txt style={{ fontSize: 13, color: c.textMuted, lineHeight: 20 }}>
             {bi(
-              "发音优先使用词典录音，也可使用内置或设备合成发音。",
-              "Pronunciation uses dictionary recordings when available, with bundled or device synthesized speech as a fallback.",
+              "英美音标与发音按口音配对，优先播放词典录音；无录音时按对应口音使用内置或设备系统朗读。",
+              "US and UK phonetics are paired by accent, preferring dictionary recordings and falling back to accent-matched bundled or device speech.",
             )}
           </Txt>
+          {entry?.pronunciations?.some(
+            (item) => item.accent === "us" || item.accent === "uk",
+          ) && (
+            <View style={{ gap: 4 }}>
+              <Txt style={{ fontSize: 12, color: c.textMuted, lineHeight: 18 }}>
+                {bi(
+                  "离线英美音标来源（MIT）：ipa-dict (en_US) · Britfone",
+                  "Offline US/UK IPA sources (MIT): ipa-dict (en_US) · Britfone",
+                )}
+              </Txt>
+              {pronunciationLicense.sources.map((source) => (
+                <Pressable
+                  key={source.sourceUrl}
+                  accessibilityRole="link"
+                  style={{ minHeight: 44, justifyContent: "center" }}
+                  onPress={() => {
+                    void Linking.openURL(source.sourceUrl).catch(() => {});
+                  }}
+                >
+                  <Txt style={{ color: c.primary, fontSize: 13 }}>
+                    {source.name} ({source.license}) ↗
+                  </Txt>
+                </Pressable>
+              ))}
+            </View>
+          )}
           {entry?.source === "ECDICT" && (
             <>
               <Pressable

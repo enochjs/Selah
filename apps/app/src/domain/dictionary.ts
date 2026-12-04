@@ -2,6 +2,14 @@ import { normalizeWord } from "./vocabulary";
 import { isLookupWord } from "./word-tokenization";
 import type { Locale } from "./models";
 
+export type PronunciationAccent = "us" | "uk" | "other";
+
+export interface DictionaryPronunciation {
+  accent: PronunciationAccent;
+  phonetic?: string;
+  audioUrl?: string;
+}
+
 export interface DictionaryEntry {
   word: string;
   lemma: string;
@@ -11,7 +19,102 @@ export interface DictionaryEntry {
   source: "Selah" | "ECDICT" | "dictionaryapi.dev" | "Wiktionary";
   language: "zh" | "en";
   audioUrl?: string;
+  pronunciations?: DictionaryPronunciation[];
   attribution?: { name: string; url: string }[];
+}
+
+export function getEntryPronunciations(
+  entry: DictionaryEntry | null | undefined,
+): DictionaryPronunciation[] {
+  if (!entry) return [];
+  if (entry.pronunciations?.length) return entry.pronunciations;
+  if (entry.phonetic || entry.audioUrl) {
+    return [
+      {
+        accent: "other",
+        phonetic: entry.phonetic || undefined,
+        audioUrl: entry.audioUrl,
+      },
+    ];
+  }
+  return [];
+}
+
+export function mergeEntryPronunciations(
+  base: DictionaryEntry,
+  online: DictionaryEntry,
+): DictionaryEntry {
+  const onlineList = getEntryPronunciations(online);
+  const onlineByAccent = new Map<PronunciationAccent, DictionaryPronunciation>();
+  for (const item of onlineList) {
+    if (!onlineByAccent.has(item.accent)) onlineByAccent.set(item.accent, item);
+  }
+  const baseList = getEntryPronunciations(base);
+  const merged = new Map<PronunciationAccent, DictionaryPronunciation>();
+  for (const item of baseList) {
+    merged.set(item.accent, { ...item });
+  }
+  let addedAudio = false;
+  for (const accent of ["us", "uk"] as const) {
+    const remote = onlineByAccent.get(accent);
+    if (!remote) continue;
+    const local = merged.get(accent);
+    if (remote.audioUrl) {
+      addedAudio = true;
+      merged.set(accent, {
+        accent,
+        // Prefer the IPA explicitly paired with the recording when available.
+        phonetic: remote.phonetic || local?.phonetic,
+        audioUrl: remote.audioUrl,
+      });
+    } else if (!local && remote.phonetic) {
+      merged.set(accent, { accent, phonetic: remote.phonetic });
+    }
+  }
+  const hasUsOrUk = merged.has("us") || merged.has("uk");
+  if (!hasUsOrUk) {
+    const remoteOther = onlineByAccent.get("other");
+    if (remoteOther?.audioUrl) {
+      addedAudio = true;
+      const localOther = merged.get("other");
+      merged.set("other", {
+        accent: "other",
+        phonetic: remoteOther.phonetic || localOther?.phonetic,
+        audioUrl: remoteOther.audioUrl,
+      });
+    }
+  } else {
+    merged.delete("other");
+  }
+
+  const ordered: DictionaryPronunciation[] = [];
+  for (const accent of ["us", "uk", "other"] as const) {
+    const item = merged.get(accent);
+    if (item && (item.phonetic || item.audioUrl)) ordered.push(item);
+  }
+  if (!ordered.length) return base;
+
+  const attribution = addedAudio
+    ? deduplicateAttribution([
+        ...(base.attribution ?? []),
+        ...(online.attribution ?? []),
+      ])
+    : base.attribution;
+
+  const primary = ordered[0];
+  return {
+    ...base,
+    phonetic: primary.phonetic ?? base.phonetic,
+    audioUrl: primary.audioUrl,
+    pronunciations: ordered,
+    ...(attribution?.length ? { attribution } : {}),
+  };
+}
+
+function deduplicateAttribution(items: { name: string; url: string }[]) {
+  return [
+    ...new Map([...items].reverse().map((item) => [item.url, item])).values(),
+  ].reverse();
 }
 
 interface LookupPorts {
@@ -50,7 +153,7 @@ function matchesLookup(
 /** A separate bounded cache never changes the learner's saved library. */
 export class DictionaryLookup {
   private pending = new Map<string, Promise<DictionaryEntry | null>>();
-  private cacheKey = "selah-dictionary-cache-v1";
+  private cacheKey = "selah-dictionary-cache-v2";
   private cacheWrite: Promise<void> = Promise.resolve();
   constructor(private readonly ports: LookupPorts) {}
 
@@ -77,6 +180,30 @@ export class DictionaryLookup {
       .finally(() => this.pending.delete(key));
     this.pending.set(key, request);
     return request;
+  }
+
+  /** Quietly attaches accent-matched online recordings to an offline English entry. */
+  async enrichPronunciations(
+    base: DictionaryEntry,
+    language = "en",
+  ): Promise<DictionaryEntry> {
+    if (language.split("-")[0].toLowerCase() !== "en") return base;
+    const word = normalizeWord(base.word).replace(/’/g, "'");
+    if (!isLookupWord(word)) return base;
+    const key = `en:en:${word}`;
+    let request = this.pending.get(key);
+    if (!request) {
+      request = this.lookupOnline(word, "en", "en").finally(() =>
+        this.pending.delete(key),
+      );
+      this.pending.set(key, request);
+    }
+    try {
+      const online = await request;
+      return online ? mergeEntryPronunciations(base, online) : base;
+    } catch {
+      return base;
+    }
   }
 
   private async lookupOnline(
@@ -146,6 +273,24 @@ function isCachedEntry(value: unknown): value is CachedEntry {
   );
 }
 
+const TRUSTED_AUDIO_PREFIX =
+  "https://api.dictionaryapi.dev/media/pronunciations/en/";
+
+function isTrustedAudioUrl(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith(TRUSTED_AUDIO_PREFIX);
+}
+
+function isPronunciation(value: unknown): value is DictionaryPronunciation {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (
+    (row.accent === "us" || row.accent === "uk" || row.accent === "other") &&
+    (row.phonetic === undefined || typeof row.phonetic === "string") &&
+    (row.audioUrl === undefined || isTrustedAudioUrl(row.audioUrl)) &&
+    Boolean(row.phonetic || row.audioUrl)
+  );
+}
+
 function isDictionaryEntry(value: unknown): value is DictionaryEntry {
   if (!value || typeof value !== "object") return false;
   const row = value as Record<string, unknown>;
@@ -158,11 +303,10 @@ function isDictionaryEntry(value: unknown): value is DictionaryEntry {
     typeof row.type === "string" &&
     (row.source === "dictionaryapi.dev" || row.source === "Wiktionary") &&
     (row.language === "en" || row.language === "zh") &&
-    (row.audioUrl === undefined ||
-      (typeof row.audioUrl === "string" &&
-        row.audioUrl.startsWith(
-          "https://api.dictionaryapi.dev/media/pronunciations/en/",
-        ))) &&
+    (row.audioUrl === undefined || isTrustedAudioUrl(row.audioUrl)) &&
+    (row.pronunciations === undefined ||
+      (Array.isArray(row.pronunciations) &&
+        row.pronunciations.every(isPronunciation))) &&
     (row.attribution === undefined ||
       (Array.isArray(row.attribution) &&
         row.attribution.every(

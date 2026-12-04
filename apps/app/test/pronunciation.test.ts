@@ -86,3 +86,20 @@ it("stopping a synthetic voice is cancellation, not a playback error", async () 
   rejectSpeech(new Error("Stopped"));
   await expect(playing).resolves.toBeUndefined();
 });
+
+it("forwards the requested accent to speech synthesis when no recording is available", async () => {
+  const spoken: Array<[string, string | undefined]> = [];
+  const speech = new WordPronunciation({
+    stop: async () => {},
+    playAudio: async () => {},
+    speak: async (word, accent) => {
+      spoken.push([word, accent]);
+    },
+  });
+  await speech.play("genealogy", undefined, () => {}, "uk");
+  await speech.play("genealogy", undefined, () => {}, "us");
+  expect(spoken).toEqual([
+    ["genealogy", "uk"],
+    ["genealogy", "us"],
+  ]);
+});

@@ -13,12 +13,14 @@ import { useI18n } from "../../shared/i18n";
 import { fonts, typeScale } from "../../shared/theme";
 import { useTheme } from "../../shared/theme-context";
 import { Button, Txt } from "../../shared/ui";
-import { getStudyPlan } from "../../domain/word-study";
+import {
+  getStudyPlan,
+  shouldShowHomeVocabulary,
+} from "../../domain/word-study";
 import { ChapterPicker } from "../reader/ChapterPicker";
 import { HomeWorship } from "./HomeHighlights";
 import { FeaturedVerseCard } from "./FeaturedVerseCard";
 import { HomeCard, HomeCardTitle } from "./HomeCard";
-import { EnglishHomeEntry } from "../english-lessons/EnglishHomeEntry";
 
 const readingActionStyle = {
   flexGrow: 1,
@@ -43,7 +45,12 @@ export function HomeScreen() {
   const words = useAppStore((s) => s.words);
   const reviews = useAppStore((s) => s.reviews);
   const goal = useAppStore((s) => s.dailyGoal);
-  const study = getStudyPlan(words, reviews, goal);
+  const showHomeVocabulary = useAppStore((s) => s.showHomeVocabulary);
+  const vocabularyVisible = shouldShowHomeVocabulary(
+    words.length,
+    showHomeVocabulary,
+  );
+  const study = vocabularyVisible ? getStudyPlan(words, reviews, goal) : null;
   const book = bibleRepository.getBook(bookId);
   const verse = bibleRepository
     .getChapter(bookId, chapter)
@@ -120,55 +127,56 @@ export function HomeScreen() {
               </View>
             </HomeCard>
 
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={bi("我的词汇", "My vocabulary")}
-              onPress={() => router.push("/review")}
-              style={({ pressed }) => ({
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                padding: 20,
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: c.border,
-                backgroundColor: c.primarySoft,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <View
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 14,
-                  backgroundColor: c.surface,
+            {vocabularyVisible && study && (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={bi("我的词汇", "My vocabulary")}
+                onPress={() => router.push("/review")}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
                   alignItems: "center",
-                  justifyContent: "center",
-                }}
+                  gap: 12,
+                  padding: 20,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: c.border,
+                  backgroundColor: c.primarySoft,
+                  opacity: pressed ? 0.7 : 1,
+                })}
               >
-                <BookMarked size={22} color={c.primary} strokeWidth={1.7} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                <Txt style={{ fontFamily: fonts.medium, fontSize: 16 }}>
-                  {bi("今日记忆", "Today’s vocabulary")}
-                </Txt>
-                <Txt
+                <View
                   style={{
-                    color: c.textMuted,
-                    fontSize: typeScale.label,
-                    lineHeight: 20,
+                    width: 44,
+                    height: 44,
+                    borderRadius: 14,
+                    backgroundColor: c.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
-                  {bi(
-                    `到期 ${study.review.length} · 新词 ${study.newWords.length} · 收藏 ${words.length}`,
-                    `${study.review.length} due · ${study.newWords.length} new · ${words.length} saved`,
-                  )}
-                </Txt>
-              </View>
-              <ChevronRight size={19} color={c.primary} />
-            </Pressable>
+                  <BookMarked size={22} color={c.primary} strokeWidth={1.7} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                  <Txt style={{ fontFamily: fonts.medium, fontSize: 16 }}>
+                    {bi("今日记忆", "Today’s vocabulary")}
+                  </Txt>
+                  <Txt
+                    style={{
+                      color: c.textMuted,
+                      fontSize: typeScale.label,
+                      lineHeight: 20,
+                    }}
+                  >
+                    {bi(
+                      `到期 ${study.review.length} · 新词 ${study.newWords.length} · 收藏 ${words.length}`,
+                      `${study.review.length} due · ${study.newWords.length} new · ${words.length} saved`,
+                    )}
+                  </Txt>
+                </View>
+                <ChevronRight size={19} color={c.primary} />
+              </Pressable>
+            )}
             <HomeWorship />
-            <EnglishHomeEntry />
           </View>
         </View>
       </View>

@@ -53,6 +53,8 @@ const ui = vi.hoisted(() => ({
   chapterTracks: [] as AudioTrack[],
   toggle: vi.fn(),
   playQueue: vi.fn(),
+  setRate: vi.fn(),
+  setVolume: vi.fn(),
   audioQueue: [] as AudioTrack[],
   audioTrack: null as Partial<AudioTrack> | null,
   audioPlaying: true,
@@ -269,6 +271,11 @@ vi.mock("lucide-react-native", () =>
       "RefreshCw",
       "MoreHorizontal",
       "Wifi",
+      "Archive",
+      "FolderOpen",
+      "Upload",
+      "ShieldCheck",
+      "ArrowLeft",
     ].map((name) => [name, () => null]),
   ),
 );
@@ -374,6 +381,7 @@ vi.mock("../../src/state/app-store", async (original) => {
   const actual = await original<typeof import("../../src/state/app-store")>();
   const store = actual.useAppStore;
   return {
+    flushAppStorage: vi.fn().mockResolvedValue(undefined),
     useAppStore: Object.assign(
       (select: (s: ReturnType<typeof store.getState>) => unknown) =>
         select(store.getState()),
@@ -385,6 +393,8 @@ vi.mock("../../src/features/audio/AudioProvider", () => ({
   useAudio: () => ({
     playQueue: ui.playQueue,
     setRepeat: vi.fn(),
+    setRate: ui.setRate,
+    setVolume: ui.setVolume,
     track: ui.audioTrack ?? { id: "song-1" },
     queue: ui.audioQueue,
     playing: ui.audioPlaying,
@@ -511,6 +521,9 @@ vi.mock("../../src/features/audio/catalog", () => ({
       artwork: 1,
     })),
   customTrack: () => null,
+}));
+vi.mock("../../src/config/resources", () => ({
+  resourceServerUrl: () => "https://example.test",
 }));
 
 vi.mock("../../src/features/audio/useHymns", () => ({

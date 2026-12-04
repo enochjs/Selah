@@ -313,3 +313,86 @@ it("plays the whole collection when the same recording came from a different que
   expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(ui.hymns);
   expect(ui.toggle).not.toHaveBeenCalled();
 });
+
+it("shows the last played hymn and position on the listening screen, restores list and settings, and navigates to /now-playing", () => {
+  useAppStore.getState().saveLastHymnPlayback({
+    id: "grace",
+    title: "奇异恩典",
+    position: 83,
+    duration: 265,
+    queueIds: ["praise", "grace"],
+    repeat: "shuffle",
+    rate: 1.25,
+    volume: 0.6,
+    updatedAt: 1000,
+  });
+  const html = render();
+  expect(html).toContain("上次播放");
+  expect(html).toContain("奇异恩典");
+  expect(html).toContain("1:23 / 4:25");
+  press("继续播放 奇异恩典，从 1:23 开始");
+  expect(ui.setRate).toHaveBeenCalledExactlyOnceWith(1.25);
+  expect(ui.setVolume).toHaveBeenCalledExactlyOnceWith(0.6);
+  expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(
+    [ui.hymns[1], ui.hymns[0]],
+    1,
+    "shuffle",
+    83,
+  );
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+});
+
+it("falls back to the most recent hymn, resumes and navigates when paused, and opens player or pauses when playing", () => {
+  useAppStore.getState().rememberHymn({ id: "grace", title: "奇异恩典" }, 1000);
+  const html = render();
+  expect(html).toContain("上次播放");
+  expect(html).toContain("奇异恩典");
+  expect(html).toContain("4:25");
+  press("继续播放 奇异恩典");
+  expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(
+    ui.hymns,
+    0,
+    undefined,
+    0,
+  );
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+
+  // When already active and paused, pressing resumes and opens /now-playing
+  ui.playQueue.mockClear();
+  ui.push.mockClear();
+  ui.audioTrack = ui.hymns[0];
+  ui.audioPlaying = false;
+  render();
+  press("继续播放 奇异恩典");
+  expect(ui.toggle).toHaveBeenCalledOnce();
+  expect(ui.playQueue).not.toHaveBeenCalled();
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+
+  // When already active and playing, card body opens /now-playing and Pause button pauses
+  ui.toggle.mockClear();
+  ui.push.mockClear();
+  ui.audioPlaying = true;
+  const playingHtml = render();
+  expect(playingHtml).toContain("正在播放");
+  press("打开播放器：奇异恩典");
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+  expect(ui.toggle).not.toHaveBeenCalled();
+
+  ui.push.mockClear();
+  press("暂停 奇异恩典");
+  expect(ui.toggle).toHaveBeenCalledOnce();
+  expect(ui.push).not.toHaveBeenCalled();
+});
+
+it("hides the last played card when the saved hymn is no longer available", () => {
+  useAppStore.getState().saveLastHymnPlayback({
+    id: "removed-song",
+    title: "已下架",
+    position: 30,
+    duration: 180,
+    updatedAt: 1000,
+  });
+  const html = render();
+  expect(html).not.toContain("已下架");
+  expect(html).not.toContain("上次播放");
+});

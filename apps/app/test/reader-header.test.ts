@@ -416,6 +416,9 @@ vi.mock("../src/data/audio-repository", () => ({
 vi.mock("../src/features/audio/catalog", () => ({
   chapterTracks: () => context.tracks,
 }));
+vi.mock("../src/config/resources", () => ({
+  resourceServerUrl: () => "https://example.test",
+}));
 vi.mock("../src/features/audio/AudioControlsDialog", () => ({
   AudioControlsDialog: () => null,
 }));

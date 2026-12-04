@@ -21,12 +21,13 @@ final class ChapterLoop {
   private var remotePause: Any?
 #endif
 
-  init(player: AVPlayer, start: Double, end: Double) {
+  init(player: AVPlayer, start: Double, end: Double, repeats: Bool = true) {
     self.player = player
     self.item = player.currentItem
     self.start = CMTime(seconds: start, preferredTimescale: 1_000_000)
     self.end = CMTime(seconds: end, preferredTimescale: 1_000_000)
     item?.forwardPlaybackEndTime = self.end
+    guard repeats else { return }
     rateObservation = player.observe(\.rate, options: [.new]) { [weak self] player, _ in
       guard let self else { return }
       // Rate changes caused by headphones, lock-screen controls or interruptions

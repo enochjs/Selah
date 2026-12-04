@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { lookupOffline } from "../src/data/dictionary";
 import {
   DictionaryLookup,
+  mergeEntryPronunciations,
   type DictionaryEntry,
 } from "../src/domain/dictionary";
 
@@ -24,6 +25,20 @@ describe("offline word lookup", () => {
     expect(lookupOffline("zzzzunknownword")).toBeNull();
     expect(lookupOffline("constructor")).not.toBeNull();
     expect(lookupOffline("__proto__")).toBeNull();
+  });
+  it("provides separate US and UK phonetics offline so US speech matches the displayed IPA", () => {
+    expect(lookupOffline("genealogy")?.pronunciations).toEqual([
+      { accent: "us", phonetic: "/ˌdʒiniˈɑlədʒi/" },
+      { accent: "uk", phonetic: "/dʒˌiːnɪˈælədʒi/" },
+    ]);
+    expect(lookupOffline("water")?.pronunciations).toEqual([
+      { accent: "us", phonetic: "/ˈwɔtɝ/" },
+      { accent: "uk", phonetic: "/wˈɔːtə/" },
+    ]);
+    expect(lookupOffline("shepherd")?.pronunciations).toEqual([
+      { accent: "us", phonetic: "/ˈʃepərd/" },
+      { accent: "uk", phonetic: "/ʃˈɛpəd/" },
+    ]);
   });
   it("provides the Thai classifier's Chinese definition and phonetic offline", () => {
     expect(lookupOffline("แห่ง", "th")).toMatchObject({
@@ -234,5 +249,69 @@ describe("online fallback", () => {
     });
     await Promise.all([lookup.lookup("first"), lookup.lookup("second")]);
     expect(JSON.parse([...saved.values()][0])).toHaveLength(2);
+  });
+  it("enriches offline Chinese entries with accent-matched online recordings without cross-accent leakage", async () => {
+    const base = lookupOffline("herb")!;
+    const remote: DictionaryEntry = {
+      word: "herb",
+      lemma: "herb",
+      meaning: "A plant.",
+      phonetic: "/ˈɝb/, /ˈhɝb/",
+      type: "noun",
+      source: "dictionaryapi.dev",
+      language: "en",
+      pronunciations: [
+        { accent: "us", phonetic: "/ˈɝb/, /ˈhɝb/" },
+        {
+          accent: "uk",
+          phonetic: "/hɜːb/",
+          audioUrl:
+            "https://api.dictionaryapi.dev/media/pronunciations/en/herb-uk.mp3",
+        },
+      ],
+      attribution: [
+        { name: "CC BY-SA 3.0", url: "https://creativecommons.org/licenses/by-sa/3.0" },
+      ],
+    };
+    const merged = mergeEntryPronunciations(base, remote);
+    expect(merged.meaning).toBe(base.meaning);
+    expect(merged.source).toBe("ECDICT");
+    expect(merged.pronunciations).toEqual([
+      { accent: "us", phonetic: "/ˈɝb/, /ˈhɝb/" },
+      {
+        accent: "uk",
+        phonetic: "/hɜːb/",
+        audioUrl:
+          "https://api.dictionaryapi.dev/media/pronunciations/en/herb-uk.mp3",
+      },
+    ]);
+    // Primary US slot has no recording, so top-level audioUrl must not steal the UK recording.
+    expect(merged.audioUrl).toBeUndefined();
+    expect(merged.attribution).toEqual(remote.attribution);
+
+    const lookup = new DictionaryLookup({
+      offline: lookupOffline,
+      online: async () => remote,
+      storage: {
+        getItem: async () => null,
+        setItem: async () => {},
+      },
+    });
+    const enriched = await lookup.enrichPronunciations(base, "en");
+    expect(enriched.pronunciations?.[1]?.audioUrl).toBe(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/herb-uk.mp3",
+    );
+
+    const offlineLookup = new DictionaryLookup({
+      offline: lookupOffline,
+      online: async () => {
+        throw new Error("offline");
+      },
+      storage: {
+        getItem: async () => null,
+        setItem: async () => {},
+      },
+    });
+    expect(await offlineLookup.enrichPronunciations(base, "en")).toBe(base);
   });
 });

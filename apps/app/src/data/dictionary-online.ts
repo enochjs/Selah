@@ -1,5 +1,74 @@
 import { compatibleFetch } from "./update-compatibility";
-import type { DictionaryEntry } from "../domain/dictionary";
+import { lookupOfflinePronunciations } from "./dictionary-pronunciations";
+import type {
+  DictionaryEntry,
+  DictionaryPronunciation,
+} from "../domain/dictionary";
+
+const TRUSTED_AUDIO_PREFIX =
+  "https://api.dictionaryapi.dev/media/pronunciations/en/";
+const REGION_TAGS = new Set([
+  "us",
+  "uk",
+  "gb",
+  "au",
+  "nz",
+  "ca",
+  "ie",
+  "za",
+  "in",
+  "scot",
+  "wales",
+]);
+
+type AudioRegionKind = "us" | "uk" | "both" | "regional" | "other";
+
+interface AudioCandidate {
+  audioUrl: string;
+  phonetic?: string;
+  attribution: { name: string; url: string }[];
+}
+
+export function classifyAudioAccent(audioUrl: string): AudioRegionKind {
+  const filename = audioUrl
+    .split("?")[0]
+    .split("/")
+    .pop()
+    ?.replace(/\.(?:mp3|ogg|wav)$/i, "")
+    .toLowerCase();
+  if (!filename) return "other";
+  const parts = filename.split("-");
+  const tags = new Set<string>();
+  for (let index = parts.length - 1; index >= 1; index--) {
+    const token = parts[index];
+    if (REGION_TAGS.has(token)) {
+      tags.add(token === "gb" ? "uk" : token);
+    } else if (/^\d+$/.test(token)) {
+      continue;
+    } else {
+      break;
+    }
+  }
+  const hasUs = tags.has("us");
+  const hasUk = tags.has("uk");
+  if (hasUs && hasUk) return "both";
+  if (hasUs) return "us";
+  if (hasUk) return "uk";
+  if (tags.size > 0) return "regional";
+  return "other";
+}
+
+function pickAudioCandidate(
+  primary: AudioCandidate[],
+  shared: AudioCandidate[],
+): AudioCandidate | undefined {
+  return (
+    primary.find((item) => item.phonetic) ??
+    primary[0] ??
+    shared.find((item) => item.phonetic) ??
+    shared[0]
+  );
+}
 
 let toTraditional: ((word: string) => string) | undefined;
 
@@ -134,8 +203,12 @@ export function parseOnlineEntry(
   const meanings: string[] = [];
   const types = new Set<string>();
   const attribution: { name: string; url: string }[] = [];
-  let phonetic = "",
-    audioUrl: string | undefined;
+  const usExclusive: AudioCandidate[] = [];
+  const ukExclusive: AudioCandidate[] = [];
+  const sharedUsUk: AudioCandidate[] = [];
+  const otherAudio: AudioCandidate[] = [];
+  const fallbackTexts = new Set<string>();
+  let hasRegionalAudio = false;
   for (const row of rows) {
     if (!row) continue;
     attribution.push(...license(row.license));
@@ -143,24 +216,37 @@ export function parseOnlineEntry(
       for (const url of row.sourceUrls)
         if (typeof url === "string" && url.startsWith("https://"))
           attribution.push({ name: "Wiktionary", url });
-    if (typeof row.phonetic === "string") phonetic ||= row.phonetic;
+    if (typeof row.phonetic === "string" && row.phonetic.trim())
+      fallbackTexts.add(row.phonetic.trim());
     if (Array.isArray(row.phonetics))
       for (const value of row.phonetics) {
         const sound = object(value);
-        if (typeof sound?.text === "string") phonetic ||= sound.text;
+        const text =
+          typeof sound?.text === "string" && sound.text.trim()
+            ? sound.text.trim()
+            : undefined;
+        if (text) fallbackTexts.add(text);
         if (
           typeof sound?.audio === "string" &&
-          sound.audio.startsWith(
-            "https://api.dictionaryapi.dev/media/pronunciations/en/",
-          )
+          sound.audio.startsWith(TRUSTED_AUDIO_PREFIX)
         ) {
-          audioUrl ||= sound.audio;
-          attribution.push(...license(sound.license));
+          const itemAttribution = [...license(sound.license)];
           if (
             typeof sound.sourceUrl === "string" &&
             sound.sourceUrl.startsWith("https://")
           )
-            attribution.push({ name: "Audio source", url: sound.sourceUrl });
+            itemAttribution.push({ name: "Audio source", url: sound.sourceUrl });
+          const candidate: AudioCandidate = {
+            audioUrl: sound.audio,
+            phonetic: text,
+            attribution: itemAttribution,
+          };
+          const kind = classifyAudioAccent(sound.audio);
+          if (kind === "us") usExclusive.push(candidate);
+          else if (kind === "uk") ukExclusive.push(candidate);
+          else if (kind === "both") sharedUsUk.push(candidate);
+          else if (kind === "regional") hasRegionalAudio = true;
+          else otherAudio.push(candidate);
         }
       }
     if (Array.isArray(row.meanings))
@@ -178,13 +264,63 @@ export function parseOnlineEntry(
       }
   }
   if (!meanings.length) return null;
+
+  const usPick = pickAudioCandidate(usExclusive, sharedUsUk);
+  const ukPick = pickAudioCandidate(ukExclusive, sharedUsUk);
+  const offline = lookupOfflinePronunciations(word.toLowerCase());
+  const soleFallbackText =
+    fallbackTexts.size === 1 && !hasRegionalAudio
+      ? [...fallbackTexts][0]
+      : undefined;
+
+  const pronunciations: DictionaryPronunciation[] = [];
+  const usPhonetic =
+    usPick?.phonetic ||
+    offline.us ||
+    (usPick && !ukPick && !offline.uk ? soleFallbackText : undefined);
+  if (usPhonetic || usPick) {
+    pronunciations.push({
+      accent: "us",
+      ...(usPhonetic ? { phonetic: usPhonetic } : {}),
+      ...(usPick ? { audioUrl: usPick.audioUrl } : {}),
+    });
+    if (usPick) attribution.push(...usPick.attribution);
+  }
+  const ukPhonetic =
+    ukPick?.phonetic ||
+    offline.uk ||
+    (ukPick && !usPick && !offline.us ? soleFallbackText : undefined);
+  if (ukPhonetic || ukPick) {
+    pronunciations.push({
+      accent: "uk",
+      ...(ukPhonetic ? { phonetic: ukPhonetic } : {}),
+      ...(ukPick ? { audioUrl: ukPick.audioUrl } : {}),
+    });
+    if (ukPick) attribution.push(...ukPick.attribution);
+  }
+  if (!pronunciations.length) {
+    const untagged =
+      otherAudio.find((item) => item.phonetic) ?? otherAudio[0];
+    const fallbackPhonetic = untagged?.phonetic || [...fallbackTexts][0];
+    if (fallbackPhonetic || untagged) {
+      pronunciations.push({
+        accent: "other",
+        ...(fallbackPhonetic ? { phonetic: fallbackPhonetic } : {}),
+        ...(untagged ? { audioUrl: untagged.audioUrl } : {}),
+      });
+      if (untagged) attribution.push(...untagged.attribution);
+    }
+  }
+
+  const primary = pronunciations[0];
   return {
     word,
     lemma: word,
     meaning: meanings.slice(0, 6).join("\n"),
-    phonetic,
+    phonetic: primary?.phonetic ?? "",
     type: [...types].join(", "),
-    audioUrl,
+    audioUrl: primary?.audioUrl,
+    ...(pronunciations.length ? { pronunciations } : {}),
     source: "dictionaryapi.dev",
     language: "en",
     attribution: [

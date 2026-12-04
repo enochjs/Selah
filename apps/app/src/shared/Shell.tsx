@@ -42,20 +42,17 @@ export function Shell() {
   const musicPage = pathname === "/music" || pathname.startsWith("/music/");
   const musicSearch = pathname === "/music/search";
   const musicSubpage = musicPage && pathname !== "/music";
-  const playerPage =
-    pathname === "/now-playing" || pathname === "/english-lesson";
-  const englishPage = pathname === "/english";
+  const playerPage = pathname === "/now-playing";
   const vocabularyPage = pathname === "/vocabulary" || pathname === "/review";
   const personalPage = [
     "/me",
     "/vocabulary",
     "/review",
     "/downloads",
+    "/backup",
     "/settings",
     "/about",
     "/updates",
-    "/english",
-    "/english-lesson",
   ].includes(pathname);
   const activePath = personalPage ? "/me" : musicPage ? "/music" : pathname;
   const { bi } = useI18n();
@@ -63,6 +60,7 @@ export function Shell() {
   const [searchOpen, setSearchOpen] = useState(false),
     [bookmarksOpen, setBookmarksOpen] = useState(false),
     [biblePreloaded, setBiblePreloaded] = useState(false);
+  const [homeScriptureControlsActive, setHomeScriptureControlsActive] = useState(false);
   useEffect(() => {
     if (biblePreloaded || pathname === "/bible") return;
     const timer = setTimeout(() => {
@@ -104,6 +102,7 @@ export function Shell() {
     () => ({
       openBookmarks,
       dialogOpen: searchOpen || bookmarksOpen,
+      setHomeScriptureControlsActive,
     }),
     [openBookmarks, searchOpen, bookmarksOpen],
   );
@@ -320,8 +319,8 @@ export function Shell() {
                   >
                     {pathname === "/vocabulary" || pathname === "/review"
                       ? bi("我的词汇", "My vocabulary")
-                      : englishPage
-                        ? bi("情境英语", "English in context")
+                      : pathname === "/backup"
+                        ? bi("备份与恢复", "Backup & restore")
                         : pathname === "/settings"
                           ? bi("设置", "Settings")
                           : pathname === "/updates"
@@ -388,7 +387,9 @@ export function Shell() {
                       label={searchLabel}
                     />
                   ))}
-                <NowPlayingButton scriptureOnly={musicPage} />
+                {(pathname !== "/" || !homeScriptureControlsActive) && (
+                  <NowPlayingButton scriptureOnly={musicPage} />
+                )}
               </View>
             </View>
           )}
@@ -438,11 +439,7 @@ export function Shell() {
                   options={{ freezeOnBlur: false }}
                 />
                 <Tabs.Screen name="me" />
-                <Tabs.Screen name="english" />
-                <Tabs.Screen
-                  name="english-lesson"
-                  options={{ freezeOnBlur: false }}
-                />
+                <Tabs.Screen name="backup" />
                 <Tabs.Screen name="about" />
                 <Tabs.Screen name="vocabulary" />
                 {/* The custom navigation above/below controls visible entries.

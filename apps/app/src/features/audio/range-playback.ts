@@ -13,6 +13,11 @@ export interface RangeBackend {
     start: number | null,
     end: number | null,
   ): Promise<number>;
+  setStopRange?(
+    player: AudioPlayer,
+    start: number,
+    end: number,
+  ): Promise<number>;
   setPlaying(player: AudioPlayer, playing: boolean): void;
 }
 
@@ -22,13 +27,15 @@ export interface RangeBackend {
 export class RangePlayback implements AudioPort {
   private offset = 0;
   private revision = 0;
-  private rangeActive = false;
+  private range: LoopRange | null = null;
   readonly handlesLoopRange: boolean;
+  readonly handlesStopRange: boolean;
   constructor(
     private player: AudioPlayer,
     private backend?: RangeBackend,
   ) {
     this.handlesLoopRange = backend !== undefined;
+    this.handlesStopRange = typeof backend?.setStopRange === "function";
   }
   get currentTime(): number {
     return this.player.currentTime + this.offset;
@@ -48,20 +55,26 @@ export class RangePlayback implements AudioPort {
     // loop=false on a volume/rate change would silently disable range looping.
     configurePlayer(
       this.player,
-      this.rangeActive
-        ? { volume: settings.volume, rate: settings.rate }
-        : settings,
+      this.range ? { volume: settings.volume, rate: settings.rate } : settings,
     );
   }
   async setLoopRange(range: LoopRange | null): Promise<void> {
     if (!this.backend) return;
     const revision = ++this.revision;
-    this.rangeActive = range !== null;
-    const offset = await this.backend.setRange(
-      this.player,
-      range?.startTime ?? null,
-      range?.endTime ?? null,
-    );
+    this.range = range;
+    if (range) this.player.loop = false;
+    const offset =
+      range?.repeat === false && this.backend.setStopRange
+        ? await this.backend.setStopRange(
+            this.player,
+            range.startTime,
+            range.endTime,
+          )
+        : await this.backend.setRange(
+            this.player,
+            range?.startTime ?? null,
+            range?.endTime ?? null,
+          );
     if (revision === this.revision) this.offset = offset;
   }
   play(): void {
@@ -73,7 +86,11 @@ export class RangePlayback implements AudioPort {
     this.player.pause();
   }
   status(status: PlaybackStatus): PlaybackStatus {
-    return { ...status, currentTime: status.currentTime + this.offset };
+    const currentTime =
+      status.didJustFinish && this.range?.repeat === false
+        ? this.range.endTime
+        : status.currentTime + this.offset;
+    return { ...status, currentTime };
   }
   dispose(): void {
     void this.setLoopRange(null).catch(() => {});

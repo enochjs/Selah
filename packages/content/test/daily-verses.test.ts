@@ -87,6 +87,59 @@ it("validates all curated references against real bilingual chapter text and pho
   );
   expect(verifyDailyVerses(dataRoot, books).pool).toBeGreaterThanOrEqual(366);
 });
+it("annotates the entire curated pool with the fixed artwork themes", () => {
+  const pool = JSON.parse(
+    readFileSync(path.join(dataRoot, "daily-verse-pool.json"), "utf8"),
+  );
+  const seed = daily.parseDailyVerseCatalog(
+    JSON.parse(readFileSync(path.join(dataRoot, "daily-verses.json"), "utf8")),
+  );
+  const allowed = new Set([
+    "新生",
+    "牧养",
+    "平安",
+    "盼望",
+    "光",
+    "话语",
+    "丰收",
+    "安息",
+    "同在",
+    "恩典",
+  ]);
+  expect(
+    new Set(pool.map((item: { artworkTheme?: string }) => item.artworkTheme)),
+  ).toEqual(allowed);
+  expect(pool).toContainEqual(
+    expect.objectContaining({
+      reference: { bookId: "ezekiel", chapter: 36, verse: 26 },
+      artworkTheme: "新生",
+    }),
+  );
+  for (const { reference } of seed.items)
+    expect(pool).toContainEqual(expect.objectContaining({ reference }));
+});
+it("rejects missing or invalid artwork themes in the curated pool", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "selah-daily-themes-"));
+  try {
+    const pool = JSON.parse(
+      readFileSync(path.join(dataRoot, "daily-verse-pool.json"), "utf8"),
+    );
+    const books = JSON.parse(
+      readFileSync(path.join(dataRoot, "bible.json"), "utf8"),
+    );
+    for (const artworkTheme of [undefined, "喜乐"]) {
+      writeFileSync(
+        path.join(dir, "daily-verse-pool.json"),
+        JSON.stringify([{ ...pool[0], artworkTheme }]),
+      );
+      expect(() => verifyDailyVerses(dir, books)).toThrow(
+        "Invalid daily verse artwork theme",
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 it("rejects duplicate pool references, missing real verses and damaged asset hashes", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "selah-daily-"));
   try {

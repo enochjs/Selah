@@ -1,9 +1,11 @@
+import type { PronunciationAccent } from "./dictionary";
+
 export type PronunciationMode = "idle" | "recording" | "synthetic";
 interface PronunciationPort {
   stop: () => Promise<void>;
   playAudio: (url: string) => Promise<void>;
   bundledAudio?: (word: string) => Promise<string | null>;
-  speak: (word: string) => Promise<void>;
+  speak: (word: string, accent?: PronunciationAccent) => Promise<void>;
 }
 
 /** A superseded request must never start a delayed voice or a fallback. */
@@ -18,6 +20,7 @@ export class WordPronunciation {
     word: string,
     audioUrl: string | undefined,
     onMode: (mode: PronunciationMode) => void,
+    accent?: PronunciationAccent,
   ) {
     const generation = ++this.generation;
     await this.port.stop();
@@ -47,7 +50,7 @@ export class WordPronunciation {
         }
       }
       if (generation !== this.generation) return;
-      await this.port.speak(word);
+      await (accent ? this.port.speak(word, accent) : this.port.speak(word));
     } catch (error) {
       if (generation === this.generation) throw error;
     } finally {

@@ -4,6 +4,19 @@ export interface DailyVerseReference {
   verse: number;
   endVerse?: number;
 }
+export const dailyVerseArtworkThemes: readonly [
+  "新生",
+  "牧养",
+  "平安",
+  "盼望",
+  "光",
+  "话语",
+  "丰收",
+  "安息",
+  "同在",
+  "恩典",
+];
+export type DailyVerseArtworkTheme = (typeof dailyVerseArtworkThemes)[number];
 export interface DailyVerseImage {
   id: string;
   file: string;

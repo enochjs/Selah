@@ -1,16 +1,40 @@
 export interface DailyVerseSharePayload {
   date: string;
+  artworkId?: string;
   reference: string;
   primaryText: string;
   secondaryText: string;
   primaryLocale: "zh" | "en";
 }
 export type ShareImageFormat = "square" | "portrait";
+export const sharePaper = "#FDFBF4";
+export const shareInk = "#23352B";
+export const shareMutedInk = "#405B48";
 export const shareImageGradient = [
-  "rgba(16,35,27,.40)",
-  "rgba(16,35,27,.54)",
-  "rgba(16,35,27,.60)",
+  sharePaper,
+  "rgba(253,251,244,.82)",
+  "rgba(253,251,244,.38)",
+  "rgba(253,251,244,.08)",
+  "rgba(253,251,244,0)",
 ] as const;
+export const shareGradientLocations = [0, 0.2, 0.55, 0.83, 1] as const;
+export const scriptureBackdropGradient = [
+  "rgba(253,251,244,.92)",
+  "rgba(253,251,244,.85)",
+  "rgba(253,251,244,.81)",
+  "rgba(253,251,244,.89)",
+  sharePaper,
+] as const;
+export const scriptureBackdropLocations = [0, 0.32, 0.65, 0.88, 1] as const;
+
+const artworkStart = Date.UTC(2026, 11, 4);
+const dayMilliseconds = 86_400_000;
+
+export function dailyArtworkIndex(date: string, count: number): number {
+  const day =
+    (Date.parse(`${date}T00:00:00Z`) - artworkStart) / dayMilliseconds;
+  return Number.isFinite(day) ? ((day % count) + count) % count : 0;
+}
 
 export interface ShareTextBlock {
   lines: string[];
@@ -74,11 +98,14 @@ export function layoutShareText(
   format: ShareImageFormat,
   measure: TextMeasure = estimateShareText,
 ) {
-  const height = format === "square" ? 1080 : 1920;
+  const square = format === "square";
+  const height = square ? 1080 : 1920;
+  const photoHeight = square ? 440 : 790;
+  const photoY = height - photoHeight;
   const scriptureTop = 190;
-  const referenceY = height - 160;
-  const available = referenceY - scriptureTop - 56;
-  let size = format === "square" ? 56 : 68;
+  const referenceY = photoY - 100;
+  const available = referenceY - scriptureTop - 42;
+  let size = square ? 56 : 68;
   let primary: string[] = [];
   let secondary: string[] = [];
   let total = Infinity;
@@ -109,7 +136,10 @@ export function layoutShareText(
     height,
     blocks,
     referenceY,
-    dateY: height - 116,
+    dateY: referenceY + 42,
+    photoY,
+    photoHeight,
+    photoBlendHeight: Math.round(photoHeight * 0.16),
     primaryVersion: payload.primaryLocale === "zh" ? "和合本" : "NIV",
     secondaryVersion: payload.primaryLocale === "zh" ? "NIV" : "和合本",
   };

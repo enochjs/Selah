@@ -42,6 +42,27 @@ class BoundaryReviewTests(unittest.TestCase):
         gaps = [{'kind': 'between-verses', 'start': 3, 'end': 4, 'text': 'Korea'}]
         self.assertEqual(engine.assess_gaps([], gaps, cues, []), [])
 
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'Checks numpy.float64 parity with JSON float rounding')
+    def test_numpy_float64_timestamps_round_identically_to_json_floats(self):
+        import numpy as np
+        from boundary_quality import verse_boundary
+        from joint_padding import allocate_padding
+        words_py = [{'word': '起', 'start': 241.64, 'end': 242.0, 'score': 0.9},
+                    {'word': '初', 'start': 256.5, 'end': 256.725, 'score': 0.9}]
+        words_np = [{**w, 'start': np.float64(w['start']), 'end': np.float64(w['end'])} for w in words_py]
+        cue_py, _ = verse_boundary(words_py, [241.22, 256.7455], 257.071, 'zh', reference='起初',
+                                   signal={'headRms': 0.0, 'tailRms': 0.0, 'verseRms': 0.05})
+        cue_np, _ = verse_boundary(words_np, [241.22, np.float64(256.7455)], 257.071, 'zh', reference='起初',
+                                   signal={'headRms': 0.0, 'tailRms': 0.0, 'verseRms': 0.05})
+        self.assertEqual(cue_np, cue_py)
+        chk1_py = {'verse': 1, 'alignedWords': [{'word': '甲', 'start': 103.88, 'end': 107.689, 'score': 0.9}]}
+        chk2_py = {'verse': 2, 'alignedWords': [{'word': '乙', 'start': 107.7, 'end': 112.28, 'score': 0.9}]}
+        chk1_np = {'verse': 1, 'alignedWords': [{'word': '甲', 'start': np.float64(103.88), 'end': np.float64(107.689), 'score': 0.9}]}
+        chk2_np = {'verse': 2, 'alignedWords': [{'word': '乙', 'start': np.float64(107.7), 'end': np.float64(112.28), 'score': 0.9}]}
+        cues = [{'verse': 1, 'start': 103.88, 'end': 107.769}, {'verse': 2, 'start': 107.62, 'end': 112.28}]
+        self.assertEqual(allocate_padding([chk1_np, chk2_np], cues, 400.0),
+                         allocate_padding([chk1_py, chk2_py], cues, 400.0))
+
 
 if __name__ == '__main__':
     unittest.main()

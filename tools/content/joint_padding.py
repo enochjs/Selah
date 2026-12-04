@@ -36,7 +36,7 @@ def allocate_padding(checks,cues,duration):
                 lower=max(math.ceil(end*1000)/1000,right['start'])
                 upper=min(math.floor(start*1000)/1000,left['end'])
                 if lower>upper:return None
-                cut=min(upper,max(lower,round((end+start)/2,3)))
+                cut=min(upper,max(lower,round(float(end+start)/2,3)))
                 left['end']=right['start']=cut
         if any(c['end']-c['start']<PADDING_POLICY['minimumClipSeconds'] for c in out):return None
         return out

@@ -6,6 +6,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
     removeItem: async () => {},
   },
 }));
+import { createWord } from "../src/domain/vocabulary";
 import { useAppStore } from "../src/state/app-store";
 beforeEach(() => useAppStore.setState(useAppStore.getInitialState(), true));
 it("saves a supplied definition separately from an optional personal note", () => {
@@ -26,7 +27,10 @@ it("saves a supplied definition separately from an optional personal note", () =
 });
 it("restores existing definitions and review history without treating them as new notes", () => {
   const current = useAppStore.getInitialState();
-  const legacy = { ...current.words[0], meaning: "我的旧释义" };
+  const legacy = {
+    ...createWord("shepherd", "牧人", "Psalms 23:1", "The Lord is my shepherd."),
+    meaning: "我的旧释义",
+  };
   const merged = useAppStore.persist.getOptions().merge!(
     { words: [legacy], reviews: current.reviews },
     current,

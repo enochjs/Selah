@@ -37,6 +37,13 @@ export interface StudySession {
   spelling?: SpellingSession;
 }
 
+export function shouldShowHomeVocabulary(
+  wordCount: number,
+  showHomeVocabulary: boolean,
+): boolean {
+  return showHomeVocabulary && wordCount > 0;
+}
+
 export function getStudyPlan(
   words: VocabularyWord[],
   reviews: ReviewRecord[],

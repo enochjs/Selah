@@ -789,3 +789,47 @@ it('checkpoint position reads the logical clock without interrupting playback', 
   expect(port.seekTo).not.toHaveBeenCalled();
   expect(port.replace).not.toHaveBeenCalled();
 });
+
+const dailyPassage = [first, second].map((track, index) => ({
+  ...track,
+  verse: index + 1,
+  scripturePassage: { verse: 1, endVerse: 2 },
+}));
+
+it("stops daily passage at its last verified boundary without continuing the chapter", async () => {
+  const { port, changed, error } = harness();
+  const continueQueue = vi.fn(() => [first]);
+  const session = new AudioSession(port, changed, error, undefined, continueQueue);
+  await session.playQueue(dailyPassage, 0, "chapter");
+  await session.onStatus({ currentTime: 10.2, playing: true });
+  expect(session.index).toBe(1);
+  expect(port.seekTo).toHaveBeenCalledExactlyOnceWith(4);
+  await session.onStatus({ currentTime: 16, playing: true });
+  expect(session.isPlaying).toBe(false);
+  expect(continueQueue).not.toHaveBeenCalled();
+  await session.resume();
+  expect(session.index).toBe(0);
+  expect(port.seekTo).toHaveBeenLastCalledWith(4);
+});
+
+it("uses an engine stop boundary, then loops only the current verse without resuming a pause", async () => {
+  const { port, changed, error } = harness();
+  const setLoopRange = vi.fn(async () => {});
+  const nativePort = Object.assign(port, { handlesLoopRange: true, handlesStopRange: true, setLoopRange });
+  const session = new AudioSession(nativePort, changed, error);
+  await session.playQueue(dailyPassage, 1);
+  expect(setLoopRange).toHaveBeenLastCalledWith({ startTime: 4, endTime: 16, repeat: false });
+  await session.onStatus({ currentTime: 15.99, playing: true });
+  expect(session.isPlaying).toBe(true);
+  await session.onStatus({ currentTime: 16, playing: false, didJustFinish: true });
+  expect(session.isPlaying).toBe(false);
+  await session.playQueue(dailyPassage, 1);
+  session.pause();
+  nativePort.currentTime = 12;
+  const playCount = port.play.mock.calls.length;
+  session.configure({ repeat: "verse" });
+  await vi.waitFor(() => expect(port.seekTo).toHaveBeenLastCalledWith(12));
+  expect(setLoopRange).toHaveBeenLastCalledWith({ startTime: 10, endTime: 16 });
+  expect(port.play).toHaveBeenCalledTimes(playCount);
+  expect(session.isPlaying).toBe(false);
+});

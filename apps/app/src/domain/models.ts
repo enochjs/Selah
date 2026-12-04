@@ -76,6 +76,7 @@ export interface WordMemory {
 }
 export interface AudioTrack {
   versePreview?: true;
+  scripturePassage?: { verse: number; endVerse: number };
   hymn?: PublishedHymn;
   id: string;
   title: string;

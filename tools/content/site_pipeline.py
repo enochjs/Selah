@@ -68,6 +68,7 @@ def run(args):
         padding_boundary_review = getattr(args, 'padding_boundary_review', False)
         spoken_projection_review = getattr(args, 'spoken_projection_review', False)
         confirmed_coverage_review = getattr(args, 'confirmed_coverage_review', False)
+        fresh_boundary_review = getattr(args, 'fresh_boundary_review', False)
         if deep_review and args.locale != 'en':
             raise ValueError('Full model review requires --locale en')
         if args.source_review or deep_review:
@@ -104,6 +105,8 @@ def run(args):
                         command.append('--boundary-review')
                     if confirmed_coverage_review:
                         command.append('--confirmed-coverage-review')
+                    if fresh_boundary_review:
+                        command.append('--fresh-boundary-review')
                     if spoken_projection_review:
                         command.append('--spoken-projection-review')
                     if padding_boundary_review:
@@ -182,6 +185,7 @@ if __name__ == '__main__':
     review.add_argument('--padding-boundary-review', action='store_true')
     review.add_argument('--spoken-projection-review', action='store_true')
     review.add_argument('--confirmed-coverage-review', action='store_true')
+    review.add_argument('--fresh-boundary-review', action='store_true')
     args = parser.parse_args()
     if args.resume_current:
         manifest = json.loads((ROOT / 'packages/content/data/resource-manifest.json').read_text())

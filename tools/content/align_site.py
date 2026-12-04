@@ -624,15 +624,15 @@ class SiteAligner:
 
 
 def run(snapshot, locale, keys=None, limit=0, shard_index=0, shard_count=1, review_rejected=False,
-        source_review=False, deep_review=False, boundary_review=False, boundary_context_review=False, acoustic_gap_review=False, padding_boundary_review=False, spoken_projection_review=False, confirmed_coverage_review=False):
+        source_review=False, deep_review=False, boundary_review=False, boundary_context_review=False, acoustic_gap_review=False, padding_boundary_review=False, spoken_projection_review=False, confirmed_coverage_review=False, fresh_boundary_review=False):
     if not 0 <= shard_index < shard_count:
         raise ValueError('Invalid alignment shard')
-    if sum([source_review, review_rejected, deep_review, boundary_review, boundary_context_review, acoustic_gap_review, padding_boundary_review, spoken_projection_review, confirmed_coverage_review]) > 1:
+    if sum([source_review, review_rejected, deep_review, boundary_review, boundary_context_review, acoustic_gap_review, padding_boundary_review, spoken_projection_review, confirmed_coverage_review, fresh_boundary_review]) > 1:
         raise ValueError('Choose only one review phase')
     if deep_review and locale != 'en':
         raise ValueError('Full model review has only been validated for English')
     review_recipe = (PARTIAL_REVIEW_RECIPE if confirmed_coverage_review else PROJECTION_REVIEW_RECIPE if spoken_projection_review else PADDING_REVIEW_RECIPE if padding_boundary_review else GAP_REVIEW_RECIPE if acoustic_gap_review else BOUNDARY_CONTEXT_RECIPE if boundary_context_review else
-                     BOUNDARY_REVIEW_RECIPE if boundary_review else DEEP_REVIEW_RECIPE
+                     BOUNDARY_REVIEW_RECIPE if (boundary_review or fresh_boundary_review) else DEEP_REVIEW_RECIPE
                      if deep_review else SOURCE_REVIEW_RECIPE)
     source_review = source_review or deep_review or boundary_review or boundary_context_review or acoustic_gap_review or padding_boundary_review or spoken_projection_review or confirmed_coverage_review
     books = json.loads((snapshot / 'bible.json').read_text())
@@ -640,6 +640,14 @@ def run(snapshot, locale, keys=None, limit=0, shard_index=0, shard_count=1, revi
     receipts = [json.loads(path.read_text()) for path in (snapshot / 'recordings').glob('*.json')]
     receipts = [receipt for receipt in receipts if receipt['locale'] == locale
                 and (not keys or receipt['key'] in keys)]
+    if fresh_boundary_review:
+        reports = {p.stem.replace('__', ':'): json.loads(p.read_text())
+                   for p in (snapshot / 'alignment').glob('*.json')}
+        receipts = [r for r in receipts
+                    if not (reports.get(r['key'], {}).get('accepted') is True
+                            and reports.get(r['key'], {}).get('sourceAudioSha256') == r.get('sha256'))
+                    and not (reports.get(r['key'], {}).get('qualityRecipe') == review_recipe
+                             and reports.get(r['key'], {}).get('sourceAudioSha256') == r.get('sha256'))]
     if review_rejected:
         from context_review import eligible_for_review
         reports = {p.stem.replace('__', ':'): json.loads(p.read_text())
@@ -697,7 +705,7 @@ def run(snapshot, locale, keys=None, limit=0, shard_index=0, shard_count=1, revi
     elif boundary_context_review:
         from boundary_context_review import JointBoundaryAligner
         aligner = JointBoundaryAligner(locale, snapshot)
-    elif boundary_review:
+    elif boundary_review or fresh_boundary_review:
         from boundary_review import BoundaryAligner
         aligner = BoundaryAligner(locale, snapshot)
     elif deep_review:
@@ -753,7 +761,8 @@ if __name__ == '__main__':
     review.add_argument('--padding-boundary-review', action='store_true', help='Resolve padding-only conflicts while preserving complete protected acoustic cores')
     review.add_argument('--spoken-projection-review', action='store_true', help='Re-align versioned source editorial-note projections, retaining original text')
     review.add_argument('--confirmed-coverage-review', action='store_true', help='Verify source-bound missing narration while preserving playable recorded verses')
+    review.add_argument('--fresh-boundary-review', action='store_true', help='Align fresh unaligned recordings directly using acoustic verse-boundary verification')
     args = parser.parse_args()
     run(args.snapshot.resolve(), args.locale, args.keys.split(',') if args.keys else None,
         args.limit, args.shard_index, args.shard_count, args.review_rejected, args.source_review, args.deep_review,
-        args.boundary_review, args.boundary_context_review, args.acoustic_gap_review, args.padding_boundary_review, args.spoken_projection_review, args.confirmed_coverage_review)
+        args.boundary_review, args.boundary_context_review, args.acoustic_gap_review, args.padding_boundary_review, args.spoken_projection_review, args.confirmed_coverage_review, args.fresh_boundary_review)

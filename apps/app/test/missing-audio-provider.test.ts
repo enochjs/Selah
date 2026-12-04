@@ -29,7 +29,10 @@ vi.mock("react", async (original) => ({
   ...(await original<typeof React>()),
   useEffect: (effect: () => unknown) => effect(),
 }));
-vi.mock("react-native", () => ({ Platform: { OS: "web" } }));
+vi.mock("react-native", () => ({
+  Platform: { OS: "web" },
+  AppState: { addEventListener: () => ({ remove() {} }) },
+}));
 vi.mock("expo-asset", () => ({ Asset: { loadAsync: vi.fn() } }));
 vi.mock("expo-audio", () => ({
   useAudioPlayer: () => context.player,
@@ -57,6 +60,7 @@ vi.mock("../src/data/offline-audio-runtime", () => ({
   downloadManager: { resolveSource: async (source: unknown) => source },
 }));
 vi.mock("../src/state/app-store", () => ({
+  flushAppStorage: async () => {},
   useAppStore: Object.assign(
     (select: (state: unknown) => unknown) =>
       select({

@@ -11,6 +11,10 @@ const context = vi.hoisted(() => ({
   actions: [] as { label?: string; onPress: () => void }[],
   toggleBookmark: vi.fn(),
   setChapter: vi.fn(),
+  toggleAudio: vi.fn(),
+  toggleRepeat: vi.fn(),
+  unavailable: null as string | null,
+  repeat: false,
 }));
 vi.mock("react-native", () => ({
   View: ({ children }: React.PropsWithChildren) =>
@@ -18,19 +22,29 @@ vi.mock("react-native", () => ({
   Pressable: ({
     children,
     accessibilityLabel,
+    accessibilityHint,
     onPress,
+    accessibilityState,
   }: React.PropsWithChildren<{
     accessibilityLabel?: string;
+    accessibilityHint?: string;
+    accessibilityState?: { disabled?: boolean; checked?: boolean };
     onPress: () => void;
   }>) => {
     context.actions.push({ label: accessibilityLabel, onPress });
     return React.createElement(
       "button",
-      { "aria-label": accessibilityLabel },
+      {
+        "aria-label": accessibilityLabel,
+        "aria-disabled": accessibilityState?.disabled,
+        "aria-checked": accessibilityState?.checked,
+        "aria-description": accessibilityHint,
+      },
       children,
     );
   },
-  Image: () => null,
+  Image: () => React.createElement("img", { alt: "" }),
+  StyleSheet: { absoluteFill: {} },
   useWindowDimensions: () => ({ width: 393, height: 852 }),
 }));
 vi.mock("expo-linear-gradient", () => ({
@@ -52,8 +66,11 @@ vi.mock("../src/shared/ui", () => {
 vi.mock("lucide-react-native", () => ({
   ArrowUpRight: () => null,
   ArrowRight: () => null,
+  ChevronRight: () => null,
   Sprout: () => null,
   Play: () => null,
+  Pause: () => null,
+  Repeat1: () => null,
   Quote: () => null,
   Bookmark: () => null,
   History: () => null,
@@ -94,6 +111,18 @@ vi.mock("../src/state/app-store", () => ({
     },
   ),
 }));
+vi.mock("../src/features/audio/useScripturePlayback", () => ({
+  useScripturePlayback: () => ({
+    passage: {
+      playing: false,
+      loaded: false,
+      unavailableReason: context.unavailable,
+      repeat: context.repeat,
+      toggle: context.toggleAudio,
+      toggleRepeat: context.toggleRepeat,
+    },
+  }),
+}));
 vi.mock("../src/features/audio/AudioProvider", () => ({
   useAudio: () => ({ playQueue: vi.fn() }),
 }));
@@ -112,7 +141,6 @@ const renderCard = (dailyEntry = entry, stale = false, onShare = vi.fn()) =>
   renderToStaticMarkup(
     React.createElement(DailyVerseCard, {
       entry: dailyEntry,
-      imageUri: "file:///daily.jpg",
       stale,
       onShare,
     }),
@@ -120,6 +148,8 @@ const renderCard = (dailyEntry = entry, stale = false, onShare = vi.fn()) =>
 
 beforeEach(() => {
   context.actions = [];
+  context.unavailable = null;
+  context.repeat = false;
   vi.clearAllMocks();
 });
 
@@ -247,4 +277,36 @@ it("marks dated fallback content explicitly and shares the displayed complete pa
         .find((v) => v.number === 12)!.zh,
     }),
   );
+});
+
+it("keeps one continuous illustration and a concise, accessible chapter shortcut", () => {
+  context.locale = "zh";
+  const html = renderCard();
+  expect(html.match(/<img/g)).toHaveLength(1);
+  expect(html).toContain('aria-label="阅读约翰福音 8:12原章"');
+  expect(html).toContain(">约翰福音 8:12</span>");
+  expect(html).not.toContain("· 读原章");
+});
+
+it("uses the shared passage playback and renders the active repeat switch", () => {
+  context.locale = "zh";
+  context.repeat = true;
+  const html = renderCard();
+  expect(html).toContain('aria-label="单节循环" aria-checked="true"');
+  context.actions.find((action) => action.label === "播放每日经文")?.onPress();
+  context.actions.find((action) => action.label === "单节循环")?.onPress();
+  expect(context.toggleAudio).toHaveBeenCalledOnce();
+  expect(context.toggleRepeat).toHaveBeenCalledOnce();
+});
+
+it("explains why an unavailable recording is disabled without starting audio", () => {
+  context.locale = "zh";
+  context.unavailable = "原录音未朗读";
+  const html = renderCard();
+  expect(html).toContain('aria-label="播放每日经文" aria-disabled="true"');
+  expect(html).toContain('aria-description="原录音未朗读"');
+  context.actions.find((action) => action.label === "播放每日经文")?.onPress();
+  context.actions.find((action) => action.label === "单节循环")?.onPress();
+  expect(context.toggleAudio).not.toHaveBeenCalled();
+  expect(context.toggleRepeat).not.toHaveBeenCalled();
 });

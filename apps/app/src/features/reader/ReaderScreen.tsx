@@ -32,11 +32,8 @@ import { useI18n } from "../../shared/i18n";
 import { PlaybackButton } from "../audio/PlaybackButton";
 import { useAudio } from "../audio/AudioProvider";
 import { chapterTracks } from "../audio/catalog";
-import { getChapterRecording } from "../../data/audio-repository";
-import {
-  isVerseMissing,
-  matchesVerseAudio,
-} from "../../domain/scripture-audio";
+import { matchesVerseAudio } from "../../domain/scripture-audio";
+import { useScripturePlayback } from "../audio/useScripturePlayback";
 import { ChapterPicker } from "./ChapterPicker";
 import { WordDialog, type WordSelection } from "../vocabulary/WordDialog";
 
@@ -67,7 +64,8 @@ function ReaderChapter() {
   const { openBookmarks, dialogOpen } = useContext(ShellActionsContext);
   const { bi } = useI18n();
   const audio = useAudio();
-  const { playQueue, setRepeat, toggle } = audio;
+  const { setRepeat, toggle } = audio;
+  const { playVerse: playScriptureVerse } = useScripturePlayback();
   const bookId = useAppStore((s) => s.bookId),
     chapter = useAppStore((s) => s.chapter),
     primaryLocale = useAppStore((s) => s.primaryLocale);
@@ -78,8 +76,7 @@ function ReaderChapter() {
   const readerChromeHidden = useAppStore((s) => s.readerChromeHidden);
   const setReaderChromeHidden = useAppStore((s) => s.setReaderChromeHidden);
   const chapterKey = `${bookId}:${chapter}`;
-  const openReadingPosition = useAppStore((s) => s.openReadingPosition),
-    notify = useAppStore((s) => s.notify);
+  const openReadingPosition = useAppStore((s) => s.openReadingPosition);
   const [pickerView, setPickerView] = useState<"books" | "chapters" | null>(
       null,
     ),
@@ -97,11 +94,11 @@ function ReaderChapter() {
     () => chapterTracks(bookId, chapter, primaryLocale),
     [bookId, chapter, primaryLocale],
   );
-  const available = tracks.length > 0;
   const chapterOnlyAudio = tracks.length === 1 && tracks[0].verse === undefined;
   const chapterLoaded =
     audio.track?.kind === "scripture" &&
     !audio.track.versePreview &&
+    !audio.track.scripturePassage &&
     audio.track.bookId === bookId &&
     audio.track.chapter === chapter &&
     audio.track.locale === primaryLocale;
@@ -132,55 +129,14 @@ function ReaderChapter() {
     pickerView !== null || dialogOpen || selection !== null || settingsOpen;
   useChapterKeyboard(!mobile && !interactionBlocked, changeChapter);
   useReaderBackGuard(!interactionBlocked);
-  const missingNarration = useCallback(
-    (number: number): boolean => {
-      if (
-        !isVerseMissing(
-          getChapterRecording(bookId, chapter, primaryLocale),
-          number,
-        )
-      )
-        return false;
-      notify(
-        bi(
-          "原录音未朗读本节",
-          "This verse is not narrated in the source recording.",
-        ),
-      );
-      return true;
-    },
-    [bookId, chapter, primaryLocale, notify, bi],
-  );
   const playVerse = useCallback(
-    (number: number): boolean => {
-      if (missingNarration(number)) return false;
-      if (!available) {
-        notify(
-          bi(
-            "无法读取本章音频，请检查资源服务地址与连接。",
-            "Chapter audio is unavailable. Check the resource server connection.",
-          ),
-        );
-        return false;
-      }
-      const index = tracks.findIndex(
-        (t) => t.verse === number || t.coveredVerses?.includes(number),
-      );
-      if (index < 0) {
-        notify(
-          bi(
-            "本节在此译本中未收录，或暂无可定位的录音。",
-            "This verse is omitted in this version or has no aligned audio.",
-          ),
-        );
-        return false;
-      }
-      useAppStore.getState().setSelectedVerse(number);
-      useAppStore.getState().setFollowingNarration(true);
-      playQueue(tracks, index);
-      return true;
-    },
-    [available, bi, missingNarration, notify, playQueue, tracks],
+    (number: number): boolean =>
+      playScriptureVerse({ bookId, chapter, verse: number }, () => {
+        const state = useAppStore.getState();
+        if (!chapterOnlyAudio) state.setSelectedVerse(number);
+        state.setFollowingNarration(true);
+      }),
+    [bookId, chapter, chapterOnlyAudio, playScriptureVerse],
   );
   const toggleNarration = useCallback(() => {
     useAppStore.getState().setFollowingNarration(true);
@@ -263,12 +219,6 @@ function ReaderChapter() {
   function toggleSelectedNarration() {
     if (actionLoaded || (chapterOnlyAudio && chapterLoaded)) {
       toggleNarration();
-      return;
-    }
-    if (chapterOnlyAudio) {
-      if (missingNarration(actionVerse)) return;
-      useAppStore.getState().setFollowingNarration(true);
-      playQueue(tracks, 0);
       return;
     }
     playVerse(actionVerse);

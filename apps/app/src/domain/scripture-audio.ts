@@ -7,6 +7,7 @@ export function matchesVerseAudio(
   return (
     !!track &&
     !track.versePreview &&
+    !track.scripturePassage &&
     track.kind === "scripture" &&
     track.bookId === target.bookId &&
     track.chapter === target.chapter &&

@@ -2,7 +2,7 @@ import type { AudioTrack, RepeatMode } from "./models";
 import { trackDuration } from "./audio-session";
 export type TrackIdentity = Pick<
   AudioTrack,
-  "id" | "kind" | "bookId" | "chapter" | "locale"
+  "id" | "kind" | "bookId" | "chapter" | "locale" | "scripturePassage"
 >;
 export interface PlaybackCheckpoint {
   version: 1;
@@ -24,13 +24,16 @@ export function createPlaybackCheckpoint(
   return {
     version: 1,
     buildNumber,
-    queue: queue.map(({ id, kind, bookId, chapter, locale }) => ({
-      id,
-      kind,
-      bookId,
-      chapter,
-      locale,
-    })),
+    queue: queue.map(
+      ({ id, kind, bookId, chapter, locale, scripturePassage }) => ({
+        id,
+        kind,
+        bookId,
+        chapter,
+        locale,
+        ...(scripturePassage ? { scripturePassage } : {}),
+      }),
+    ),
     index,
     position,
     ...settings,
@@ -77,7 +80,14 @@ export function restorePlaybackCheckpoint(
         (item.kind === "scripture" &&
           (typeof item.bookId !== "string" ||
             !Number.isInteger(item.chapter) ||
-            !["zh", "en"].includes(item.locale ?? ""))),
+            !["zh", "en"].includes(item.locale ?? ""))) ||
+        (item.scripturePassage !== undefined &&
+          (!item.scripturePassage ||
+            item.kind !== "scripture" ||
+            !Number.isSafeInteger(item.scripturePassage.verse) ||
+            !Number.isSafeInteger(item.scripturePassage.endVerse) ||
+            item.scripturePassage.verse < 1 ||
+            item.scripturePassage.endVerse < item.scripturePassage.verse)),
     )
   )
     return { status: "invalid" };

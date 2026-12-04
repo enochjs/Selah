@@ -268,35 +268,51 @@ export function Pill({
   children,
   active = false,
   onPress,
-}: PropsWithChildren<{ active?: boolean; onPress?: () => void }>) {
+  disabled = false,
+  tab = false,
+  style,
+}: PropsWithChildren<{
+  active?: boolean;
+  onPress?: () => void;
+  disabled?: boolean;
+  tab?: boolean;
+  style?: StyleProp<ViewStyle>;
+}>) {
   const { colors: c } = useTheme();
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      accessibilityRole={tab ? "tab" : "button"}
+      accessibilityState={{ selected: active, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={({ hovered, pressed }) => ({
-        minHeight: 44,
-        minWidth: 44,
-        justifyContent: "center",
-        alignItems: "center",
-        paddingVertical: 8,
-        paddingHorizontal: 13,
-        borderRadius: 8,
-        backgroundColor: active
-          ? c.primarySoft
-          : hovered
-            ? c.surfaceMuted
-            : "transparent",
-        opacity: pressed ? 0.65 : 1,
-      })}
+      style={({ hovered, pressed }) => [
+        {
+          minHeight: 44,
+          minWidth: 44,
+          justifyContent: "center",
+          alignItems: "center",
+          paddingVertical: 8,
+          paddingHorizontal: 13,
+          borderRadius: 8,
+          backgroundColor: active
+            ? c.primarySoft
+            : hovered
+              ? c.surfaceMuted
+              : "transparent",
+          opacity: disabled ? 0.4 : pressed ? 0.65 : 1,
+        },
+        style,
+      ]}
     >
       <Txt
-        style={{
-          color: active ? c.primary : c.textMuted,
-          fontSize: typeScale.label,
-          fontFamily: fonts.medium,
-        }}
+        style={[
+          {
+            color: active ? c.primary : c.textMuted,
+            fontSize: typeScale.label,
+            fontFamily: fonts.medium,
+          },
+          tab && { textAlign: "center", maxWidth: "100%" },
+        ]}
       >
         {children}
       </Txt>

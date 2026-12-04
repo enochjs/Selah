@@ -144,14 +144,15 @@ export function AudioControlsDialog({
           },
         ]
       : []),
-    {
+  ];
+  if (!track?.scripturePassage)
+    modes.push({
       value: "chapter",
       label:
         track?.kind === "hymn"
           ? bi("列表循环", "Repeat queue")
           : bi("整章循环", "Repeat chapter"),
-    },
-  ];
+    });
   if (track?.kind === "hymn")
     modes.push({ value: "shuffle", label: bi("随机播放", "Shuffle") });
   return (
@@ -323,11 +324,14 @@ export function AudioControlsDialog({
                 <Pill
                   key={mode.value}
                   active={repeat === mode.value}
-                  onPress={() =>
-                    current
-                      ? audio.setRepeat(mode.value)
-                      : setPendingRepeat(mode.value)
-                  }
+                  onPress={() => {
+                    if (!current) setPendingRepeat(mode.value);
+                    else if (track?.scripturePassage)
+                      audio.setPassageRepeat(
+                        mode.value === "verse" ? "verse" : "off",
+                      );
+                    else audio.setRepeat(mode.value);
+                  }}
                 >
                   {mode.label}
                 </Pill>

@@ -18,29 +18,36 @@ class AudioRangesModule : Module() {
     Name("SelahAudioRanges")
 
     AsyncFunction("setRange") { shared: SharedRef<ExoPlayer>, start: Double?, end: Double? ->
-      val player = shared.ref
-      require((start == null && end == null) ||
-        (start != null && end != null && start.isFinite() && end.isFinite() && start >= 0 && end > start))
-      val current = player.currentMediaItem
-      if (current == null) {
-        check(start == null) { "No chapter audio loaded" }
-        return@AsyncFunction 0.0
-      }
-      val startUs = if (start == null) 0L else (start * 1_000_000).toLong()
-      val endUs = if (end == null) C.TIME_END_OF_SOURCE else (end * 1_000_000).toLong()
-      val clipping = MediaItem.ClippingConfiguration.Builder()
-        .setStartPositionUs(startUs)
-        .setEndPositionUs(endUs)
-        .setStartsAtKeyFrame(false)
-        .build()
-      player.pause()
-      player.repeatMode = if (start == null) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
-      player.setMediaItem(current.buildUpon().setClippingConfiguration(clipping).build())
-      player.prepare()
-      start ?: 0.0
+      setRange(shared.ref, start, end, repeats = start != null)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("setStopRange") { shared: SharedRef<ExoPlayer>, start: Double, end: Double ->
+      setRange(shared.ref, start, end, repeats = false)
     }.runOnQueue(Queues.MAIN)
 
     // iOS uses this to distinguish an explicit pause from reaching its end time.
     Function("setPlaying") { _: SharedRef<ExoPlayer>, _: Boolean -> Unit }
+  }
+
+  private fun setRange(player: ExoPlayer, start: Double?, end: Double?, repeats: Boolean): Double {
+    require((start == null && end == null) ||
+      (start != null && end != null && start.isFinite() && end.isFinite() && start >= 0 && end > start))
+    val current = player.currentMediaItem
+    if (current == null) {
+      check(start == null) { "No chapter audio loaded" }
+      return 0.0
+    }
+    val startUs = if (start == null) 0L else (start * 1_000_000).toLong()
+    val endUs = if (end == null) C.TIME_END_OF_SOURCE else (end * 1_000_000).toLong()
+    val clipping = MediaItem.ClippingConfiguration.Builder()
+      .setStartPositionUs(startUs)
+      .setEndPositionUs(endUs)
+      .setStartsAtKeyFrame(false)
+      .build()
+    player.pause()
+    player.repeatMode = if (repeats) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    player.setMediaItem(current.buildUpon().setClippingConfiguration(clipping).build())
+    player.prepare()
+    return start ?: 0.0
   }
 }

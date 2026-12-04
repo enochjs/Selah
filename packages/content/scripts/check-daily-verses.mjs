@@ -65,7 +65,15 @@ export function verifyDailyVerses(contentRoot, books, dailyImageRoot) {
     }
   };
   for (const item of pool) {
-    assert.deepEqual(Object.keys(item).sort(), ["reference", "theme"]);
+    assert(
+      daily.dailyVerseArtworkThemes.includes(item?.artworkTheme),
+      "Invalid daily verse artwork theme",
+    );
+    assert.deepEqual(Object.keys(item).sort(), [
+      "artworkTheme",
+      "reference",
+      "theme",
+    ]);
     assert(typeof item.theme === "string" && item.theme.length > 0);
     checkRef(item.reference);
     for (

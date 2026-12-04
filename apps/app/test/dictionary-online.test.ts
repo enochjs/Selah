@@ -1,5 +1,9 @@
 import { expect, it, vi, afterEach } from "vitest";
-import { lookupOnline, parseOnlineEntry } from "../src/data/dictionary-online";
+import {
+  classifyAudioAccent,
+  lookupOnline,
+  parseOnlineEntry,
+} from "../src/data/dictionary-online";
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -157,4 +161,146 @@ it("does not send a dictionary query when an installed build requires an online 
   } finally {
     dispose();
   }
+});
+
+it("classifies trailing regional audio tags without misreading word stems", () => {
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/schedule-au.mp3",
+    ),
+  ).toBe("regional");
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/schedule-us.mp3",
+    ),
+  ).toBe("us");
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/process-1-uk.mp3",
+    ),
+  ).toBe("uk");
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/data-ie-uk-us.mp3",
+    ),
+  ).toBe("both");
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/us.mp3",
+    ),
+  ).toBe("other");
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/us-us.mp3",
+    ),
+  ).toBe("us");
+  expect(
+    classifyAudioAccent(
+      "https://api.dictionaryapi.dev/media/pronunciations/en/mother-in-law-uk.mp3",
+    ),
+  ).toBe("uk");
+});
+
+it("pairs IPA and recordings strictly by accent instead of mixing AU/UK/US entries", () => {
+  const schedule = parseOnlineEntry("schedule", [
+    {
+      word: "schedule",
+      phonetics: [
+        {
+          audio:
+            "https://api.dictionaryapi.dev/media/pronunciations/en/schedule-au.mp3",
+        },
+        { text: "/ˈskɛ.dʒu.əl/", audio: "" },
+        { text: "/ʃɛ.djuːl/", audio: "" },
+        {
+          text: "/ˈskɛ.dʒu.əl/",
+          audio:
+            "https://api.dictionaryapi.dev/media/pronunciations/en/schedule-us.mp3",
+        },
+      ],
+      meanings: [
+        {
+          partOfSpeech: "noun",
+          definitions: [{ definition: "A plan for carrying out a process." }],
+        },
+      ],
+    },
+  ]);
+  expect(schedule?.pronunciations).toEqual([
+    {
+      accent: "us",
+      phonetic: "/ˈskɛ.dʒu.əl/",
+      audioUrl:
+        "https://api.dictionaryapi.dev/media/pronunciations/en/schedule-us.mp3",
+    },
+    {
+      accent: "uk",
+      phonetic: "/ʃˈɛdʒuːl/, /skˈɛdʒuːl/",
+    },
+  ]);
+  expect(schedule?.audioUrl).toBe(
+    "https://api.dictionaryapi.dev/media/pronunciations/en/schedule-us.mp3",
+  );
+
+  const water = parseOnlineEntry("water", [
+    {
+      word: "water",
+      phonetic: "/ˈwoːtə/",
+      phonetics: [
+        { text: "/ˈwoːtə/", audio: "" },
+        {
+          text: "/ˈwɔːtə/",
+          audio:
+            "https://api.dictionaryapi.dev/media/pronunciations/en/water-uk.mp3",
+        },
+        {
+          text: "/ˈwɔtəɹ/",
+          audio:
+            "https://api.dictionaryapi.dev/media/pronunciations/en/water-us.mp3",
+        },
+      ],
+      meanings: [
+        {
+          partOfSpeech: "noun",
+          definitions: [{ definition: "A clear liquid." }],
+        },
+      ],
+    },
+  ]);
+  expect(water?.pronunciations).toEqual([
+    {
+      accent: "us",
+      phonetic: "/ˈwɔtəɹ/",
+      audioUrl:
+        "https://api.dictionaryapi.dev/media/pronunciations/en/water-us.mp3",
+    },
+    {
+      accent: "uk",
+      phonetic: "/ˈwɔːtə/",
+      audioUrl:
+        "https://api.dictionaryapi.dev/media/pronunciations/en/water-uk.mp3",
+    },
+  ]);
+
+  const genealogy = parseOnlineEntry("genealogy", [
+    {
+      word: "genealogy",
+      phonetic: "/ˌdʒiːniˈælədʒi/",
+      phonetics: [
+        { text: "/ˌdʒiːniˈælədʒi/", audio: "" },
+        { text: "/ˌdʒiniˈælədʒi/", audio: "" },
+      ],
+      meanings: [
+        {
+          partOfSpeech: "noun",
+          definitions: [{ definition: "Lineage or pedigree." }],
+        },
+      ],
+    },
+  ]);
+  expect(genealogy?.pronunciations).toEqual([
+    { accent: "us", phonetic: "/ˌdʒiniˈɑlədʒi/" },
+    { accent: "uk", phonetic: "/dʒˌiːnɪˈælədʒi/" },
+  ]);
+  expect(genealogy?.audioUrl).toBeUndefined();
 });

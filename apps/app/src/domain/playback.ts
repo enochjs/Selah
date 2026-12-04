@@ -7,6 +7,7 @@ export function effectiveRepeatMode(
   preference: RepeatMode,
 ): RepeatMode {
   if (track?.versePreview) return "verse";
+  if (track?.scripturePassage) return preference === "verse" ? "verse" : "off";
   if (preference === "shuffle" && track?.kind === "scripture") return "off";
   return preference === "verse" &&
     track?.kind === "scripture" &&

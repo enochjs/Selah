@@ -40,15 +40,15 @@ it.each(["zh", "en"])("opens each personal destination in %s", (locale) => {
     locale === "zh"
       ? [
           ["我的词汇", "/review"],
-          ["情境英语", "/english"],
           ["下载", "/downloads"],
+          ["备份与恢复", "/backup"],
           ["设置", "/settings"],
           ["关于与版权", "/about"],
         ]
       : [
           ["My vocabulary", "/review"],
-          ["English in context", "/english"],
           ["Downloads", "/downloads"],
+          ["Backup & restore", "/backup"],
           ["Settings", "/settings"],
           ["About & credits", "/about"],
         ];
@@ -93,4 +93,16 @@ it("uses the configured resource sources for the credits page", () => {
     press(link.title);
     expect(Linking.openURL).toHaveBeenLastCalledWith(link.url);
   }
+});
+
+it("shows a gentle backup reminder after enough records accumulate without a recent backup", () => {
+  const bookmarks = Array.from({ length: 20 }, (_, index) => `psalms:23:${index + 1}`);
+  useAppStore.setState({ bookmarks, lastBackupAt: null });
+  const html = draw(React.createElement(ProfileScreen));
+  expect(html).toContain("已积累 20 条记录，建议偶尔备份");
+
+  useAppStore.getState().recordBackupExport(new Date().toISOString());
+  const afterExport = draw(React.createElement(ProfileScreen));
+  expect(afterExport).toContain("上次备份");
+  expect(afterExport).not.toContain("建议偶尔备份");
 });

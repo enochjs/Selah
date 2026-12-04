@@ -103,8 +103,8 @@ def verse_boundary(words, bounds, duration, locale, reference=None, signal=None,
         protected_start = min(protected_start, head_anchor['start'])
     if tail_anchor and abs(tail_anchor['end']-core_end) <= POLICY['maximumAnchorPaddingDistance']:
         protected_end = max(protected_end, tail_anchor['end'])
-    cue = [round(max(start, protected_start-POLICY['headPadding']), 3),
-           round(min(end, protected_end+POLICY['tailPadding']), 3)]
+    cue = [round(float(max(start, protected_start-POLICY['headPadding'])), 3),
+           round(float(min(end, protected_end+POLICY['tailPadding'])), 3)]
     if protected_start < start-.001 or protected_end > end+.001:
         reasons.append('independent-edge-outside-range')
     if cue[1] - cue[0] < .35:
@@ -133,6 +133,12 @@ def boundary_gap_issues(gaps, cues):
 def verified_boundary_artifact(artifact, maximum_joint_verses=3, boundary_ranges=None):
     """Publication rechecks edge evidence; a recipe label alone is insufficient."""
     try:
+        from alignment_contract import ZH_BOUNDARY_RECOVERY_RECIPE
+        if artifact.get('qualityRecipe') == ZH_BOUNDARY_RECOVERY_RECIPE:
+            from zh_boundary_recovery import verified_zh_recovery_artifact
+            return verified_zh_recovery_artifact(artifact)
+        if 'zhBoundaryRecovery' in artifact:
+            return False
         from alignment_contract import REVIEWED_SOURCE_RECIPES,REVIEWED_WEAK_RECIPES
         if artifact.get('qualityRecipe') in REVIEWED_WEAK_RECIPES:
             from reviewed_weak_boundaries import verified_reviewed_weak_artifact

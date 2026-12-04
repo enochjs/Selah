@@ -2,10 +2,23 @@ import { afterEach, expect, it, vi } from "vitest";
 import { prepareShareImage } from "../src/features/daily-verse/share-image.web";
 import type { DailyVerseSharePayload } from "../src/domain/daily-verse-sharing";
 vi.mock("expo-asset", () => ({
-  Asset: { fromModule: () => ({ uri: "/daily-verse-share.jpg" }) },
+  Asset: {
+    fromModule: (id: number) => ({
+      uri: [
+        "",
+        "/artwork.jpg",
+        "/backdrop.jpg",
+        "/new-life.jpg",
+        "/new-life-backdrop.jpg",
+      ][id],
+    }),
+  },
 }));
-vi.mock("../src/features/daily-verse/share-background", () => ({
-  dailyVerseShareBackground: 1,
+vi.mock("../src/data/daily-verse-artwork", () => ({
+  dailyVerseArtwork: (_date: string, id?: string) =>
+    id === "new-life" ? 3 : 1,
+  dailyVerseBackdrop: (_date: string, id?: string) =>
+    id === "new-life" ? 4 : 2,
 }));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -53,6 +66,7 @@ it("downloads directly even when native browser sharing is available and pending
     createObjectURL: vi
       .fn()
       .mockReturnValueOnce("source")
+      .mockReturnValueOnce("backdrop-source")
       .mockReturnValueOnce("preview")
       .mockReturnValueOnce("download"),
     revokeObjectURL: revoke,
@@ -67,6 +81,7 @@ it("downloads directly even when native browser sharing is available and pending
   vi.stubGlobal("navigator", { canShare: () => true, share });
   const payload = {
     date: "2026-11-02",
+    artworkId: "new-life",
     primaryText: "完整经文",
     secondaryText: "Complete scripture",
     primaryLocale: "zh",
@@ -75,8 +90,15 @@ it("downloads directly even when native browser sharing is available and pending
   const prepared = await prepareShareImage(payload, "square", {
     current: null,
   });
-  expect(fetchBackground).toHaveBeenCalledExactlyOnceWith(
-    "/daily-verse-share.jpg",
+  expect(fetchBackground.mock.calls).toEqual([
+    ["/new-life.jpg"],
+    ["/new-life-backdrop.jpg"],
+  ]);
+  expect(context.drawImage).toHaveBeenCalledTimes(2);
+  expect(context.drawImage.mock.calls[0].slice(-4)).toEqual([0, 0, 1080, 1080]);
+  expect(context.drawImage.mock.calls[1].slice(-2)[0]).toBe(1080);
+  expect(context.drawImage.mock.calls[0][0]).not.toBe(
+    context.drawImage.mock.calls[1][0],
   );
   expect(context.fillText.mock.calls.map(([text]) => text)).toEqual([
     "SELAH · 每日经文",

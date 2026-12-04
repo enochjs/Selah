@@ -42,7 +42,10 @@ vi.mock("react", async (original) => {
     },
   };
 });
-vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
+  AppState: { addEventListener: () => ({ remove() {} }) },
+}));
 vi.mock("expo-asset", () => ({
   Asset: {
     loadAsync: (...args: unknown[]) => context.loadArtwork(...args),
@@ -55,6 +58,7 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: async () => {},
 }));
 vi.mock("../src/state/app-store", () => ({
+  flushAppStorage: async () => {},
   useAppStore: Object.assign(
     (select: (state: unknown) => unknown) =>
       select({

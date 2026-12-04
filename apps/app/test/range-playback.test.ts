@@ -61,3 +61,22 @@ it("does not apply a stale range origin after clearing the range", async () => {
   await pending;
   expect(playback.currentTime).toBe(player.currentTime);
 });
+
+it("enforces a native stop range and reports its exact end on completion", async () => {
+  const { player } = setup();
+  const backend = {
+    setRange: vi.fn(async () => 0),
+    setStopRange: vi.fn(async () => 4),
+    setPlaying: vi.fn(),
+  };
+  const playback = new RangePlayback(player as unknown as AudioPlayer, backend);
+  expect(playback.handlesStopRange).toBe(true);
+  await playback.setLoopRange({ startTime: 4, endTime: 16, repeat: false });
+  expect(backend.setStopRange).toHaveBeenCalledExactlyOnceWith(player, 4, 16);
+  expect(
+    playback.status({ playing: false, currentTime: 100, didJustFinish: true })
+      .currentTime,
+  ).toBe(16);
+  await playback.setLoopRange(null);
+  expect(backend.setRange).toHaveBeenLastCalledWith(player, null, null);
+});

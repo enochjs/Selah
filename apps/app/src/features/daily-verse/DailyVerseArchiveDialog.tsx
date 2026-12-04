@@ -5,6 +5,7 @@ import type {
   DailyVerseCatalog,
   DailyVerseEntry,
 } from "@selah/content/daily-verses";
+import { dailyVerseArtworkSelection } from "../../data/daily-verse-artwork";
 import { bibleRepository } from "../../data/bible-repository";
 import { dailyArchive, dailyPassage } from "../../domain/daily-verse";
 import type { DailyVerseSharePayload } from "../../domain/daily-verse-sharing";
@@ -13,7 +14,6 @@ import { fonts } from "../../shared/theme";
 import { useTheme } from "../../shared/theme-context";
 import { useI18n } from "../../shared/i18n";
 import { DailyVerseCard } from "./DailyVerseCard";
-import { useDailyVerseImage } from "./useDailyVerse";
 import { formatDailyVerseText } from "./format-scripture";
 
 export function DailyVerseArchiveDialog({
@@ -39,8 +39,6 @@ export function DailyVerseArchiveDialog({
   const entries = dailyArchive(catalog, today);
   const entry = entries.find((item) => item.id === selected);
   const index = entry ? entries.indexOf(entry) : -1;
-  const image = catalog.images.find((image) => image.id === entry?.imageId);
-  const imageUri = useDailyVerseImage(entry?.imageId);
   return (
     <Dialog
       visible={visible}
@@ -51,14 +49,14 @@ export function DailyVerseArchiveDialog({
       width={760}
       heightMode="large"
     >
-      {entry && image ? (
+      {entry ? (
         <View style={{ gap: 16 }}>
           <Button secondary onPress={() => setSelected(null)}>
             {bi("返回日期列表", "Back to dates")}
           </Button>
           <DailyVerseCard
             entry={entry}
-            imageUri={imageUri}
+            catalog={catalog}
             onShare={onShare}
             onOpenChapter={onClose}
           />
@@ -94,6 +92,7 @@ export function DailyVerseArchiveDialog({
             <ArchiveRow
               key={item.id}
               entry={item}
+              catalog={catalog}
               onPress={() => setSelected(item.id)}
             />
           ))}
@@ -120,15 +119,16 @@ export function DailyVerseArchiveDialog({
 
 function ArchiveRow({
   entry,
+  catalog,
   onPress,
 }: {
   entry: DailyVerseEntry;
+  catalog: DailyVerseCatalog;
   onPress: () => void;
 }) {
   const { colors: c } = useTheme();
   const { locale } = useI18n();
   const passage = dailyPassage(entry.reference, bibleRepository);
-  const imageUri = useDailyVerseImage(entry.imageId);
   if (!passage) return null;
   return (
     <Pressable
@@ -154,13 +154,11 @@ function ArchiveRow({
           overflow: "hidden",
         }}
       >
-        {imageUri && (
-          <Image
-            source={{ uri: imageUri }}
-            style={{ width: "100%", height: "100%" }}
-            resizeMode="cover"
-          />
-        )}
+        <Image
+          source={dailyVerseArtworkSelection(entry.date, catalog).image}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="cover"
+        />
       </View>
       <View style={{ flex: 1, gap: 6 }}>
         <Txt style={{ color: c.textMuted, fontSize: 12 }}>{entry.date}</Txt>

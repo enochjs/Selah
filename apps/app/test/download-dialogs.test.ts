@@ -1,6 +1,7 @@
 import React, { type PropsWithChildren, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
+import type { SectionListProps } from "react-native";
 import type { DownloadPlan, OfflineState } from "../src/domain/offline-audio";
 vi.mock("../src/features/downloads/OfflineHymnsSection", () => ({
   OfflineHymnsSection: () => null,
@@ -27,6 +28,8 @@ const ui = vi.hoisted(() => ({
     onDismiss?: () => void;
   }[],
   scrolls: [] as string[],
+  storedTab: vi.fn(),
+  saveTab: vi.fn(),
   width: 393,
   interfaceLocale: "zh",
   params: {} as Record<string, string>,
@@ -77,6 +80,43 @@ vi.mock("react-native", () => ({
     if (style) ui.views.push(style);
     return React.createElement("div", null, children);
   },
+  SectionList: ({
+    sections,
+    ListHeaderComponent,
+    keyExtractor,
+    renderItem,
+    renderSectionHeader,
+  }: SectionListProps<unknown, { key: string; data: readonly unknown[] }>) =>
+    React.createElement(
+      "article",
+      null,
+      typeof ListHeaderComponent === "function"
+        ? React.createElement(ListHeaderComponent)
+        : ListHeaderComponent,
+      sections.map((section, sectionIndex) =>
+        React.createElement(
+          React.Fragment,
+          { key: section.key ?? sectionIndex },
+          renderSectionHeader?.({ section }),
+          section.data.map((item, index) =>
+            React.createElement(
+              React.Fragment,
+              { key: keyExtractor?.(item, index) ?? index },
+              renderItem?.({
+                item,
+                index,
+                section,
+                separators: {
+                  highlight() {},
+                  unhighlight() {},
+                  updateProps() {},
+                },
+              }),
+            ),
+          ),
+        ),
+      ),
+    ),
   ScrollView: ({ children }: PropsWithChildren) => {
     const html = renderToStaticMarkup(
       React.createElement("article", null, children),
@@ -140,8 +180,8 @@ vi.mock("expo-router", () => ({
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
-    getItem: async () => null,
-    setItem: async () => {},
+    getItem: (key: string) => ui.storedTab(key),
+    setItem: (key: string, value: string) => ui.saveTab(key, value),
     removeItem: async () => {},
   },
 }));
@@ -237,6 +277,7 @@ vi.mock("../src/shared/ui", () => {
 });
 vi.mock("../src/features/downloads/OfflineAudioProvider", () => ({
   useOfflineAudio: () => ui,
+  useOfflineAudioCatalog: () => ui,
 }));
 import { OfflineAudioScreen } from "../src/features/downloads/OfflineAudioScreen";
 import { useAppStore } from "../src/state/app-store";
@@ -310,6 +351,8 @@ beforeEach(() => {
     wifiOnly: true,
   };
   vi.clearAllMocks();
+  ui.storedTab.mockReset().mockResolvedValue(null);
+  ui.saveTab.mockReset().mockResolvedValue(undefined);
   ui.prepare.mockResolvedValue(plan);
   ui.enqueue.mockResolvedValue(undefined);
   ui.remove.mockResolvedValue(undefined);
@@ -505,15 +548,15 @@ it("keeps testament tabs and preparation outside the sole book scroller, using t
   await press("指定书卷");
   draw();
   expect(ui.views.some((style) => style.width === `${100 / 3}%`)).toBe(true);
-  expect(ui.scrolls).toHaveLength(2); // Page body and chooser body.
-  expect(ui.scrolls[1]).not.toContain("新约");
-  expect(ui.scrolls[1]).not.toContain("帖撒罗尼迦后书");
+  expect(ui.scrolls).toHaveLength(1); // Only the chooser has a ScrollView.
+  expect(ui.scrolls[0]).not.toContain("新约");
+  expect(ui.scrolls[0]).not.toContain("帖撒罗尼迦后书");
   await ui.actions
     .filter((action) => action.label === "新约")
     .at(-1)!
     .onPress();
   expect(draw()).toContain("帖撒罗尼迦后书");
-  expect(ui.scrolls[1]).toContain("帖撒罗尼迦后书");
+  expect(ui.scrolls[0]).toContain("帖撒罗尼迦后书");
   const pending = deferred<DownloadPlan>();
   ui.prepare.mockReturnValueOnce(pending.promise);
   const request = action("帖撒罗尼迦后书").onPress();
@@ -521,7 +564,7 @@ it("keeps testament tabs and preparation outside the sole book scroller, using t
   expect(html.indexOf("正在准备《帖撒罗尼迦后书》下载信息")).toBeLessThan(
     html.indexOf("<main>"),
   );
-  expect(ui.scrolls[1]).not.toContain("正在准备");
+  expect(ui.scrolls[0]).not.toContain("正在准备");
   ui.width = 600;
   draw();
   expect(ui.views.some((style) => style.width === "25%")).toBe(true);
@@ -590,4 +633,103 @@ it("unmounts transient download confirmation state when leaving the retained rou
   expect(draw()).toBe("");
   expect(ui.dialogs).toHaveLength(0);
   expect(ui.enqueue).not.toHaveBeenCalled();
+});
+
+it("retains chapter preparation while allowing Songs and locking the other Bible tab", async () => {
+  const pending = deferred<DownloadPlan>();
+  ui.prepare.mockReturnValueOnce(pending.promise);
+  draw();
+  await press("整部圣经");
+  draw();
+  expect(action("中文圣经").disabled).toBe(true);
+  expect(action("诗歌").disabled).toBe(false);
+  await press("诗歌");
+  expect(draw()).not.toContain("选择下载范围");
+  expect(action("中文圣经").disabled).toBe(true);
+  expect(ui.saveTab).toHaveBeenCalledWith(
+    "selah-offline-audio-tab-v1",
+    "hymns",
+  );
+  pending.resolve(plan);
+  await Promise.resolve();
+  await Promise.resolve();
+  draw();
+  expect(dialog("确认下载").visible).toBe(true);
+  expect(ui.prepare).toHaveBeenCalledExactlyOnceWith({ kind: "all" }, "en");
+  expect(ui.enqueue).not.toHaveBeenCalled();
+});
+
+it("restores the last tab on an ordinary visit", async () => {
+  ui.storedTab.mockResolvedValueOnce("hymns");
+  draw();
+  await Promise.resolve();
+  expect(draw()).not.toContain("选择下载范围");
+});
+
+it("keeps a saved Songs preference when a chapter opens directly in Chinese Bible", async () => {
+  ui.storedTab.mockResolvedValueOnce("hymns");
+  ui.params = { bookId: "genesis", chapter: "1", locale: "zh" };
+  draw();
+  await Promise.resolve();
+  draw();
+  expect(action("本章 · 创世纪 1")).toBeDefined();
+  expect(ui.prepare).toHaveBeenCalledExactlyOnceWith(
+    { kind: "chapter", bookId: "genesis", chapter: 1 },
+    "zh",
+  );
+  expect(ui.saveTab).not.toHaveBeenCalled();
+});
+
+it("keeps active Bible progress in Songs and opens the active category when pressed", async () => {
+  ui.state.chapters[chapter.key] = { ...chapter, status: "waiting" };
+  draw();
+  await press("诗歌");
+  expect(draw()).not.toContain("选择下载范围");
+  await press("正在下载 · 英文圣经 0/1");
+  expect(draw()).toContain("选择下载范围");
+});
+
+it("expands ordered chapter rows and collapses them through the book control", async () => {
+  ui.state.chapters = {
+    second: { ...chapter, key: "second", chapter: 2, status: "paused" },
+    first: { ...chapter, key: "first", status: "complete" },
+  };
+  expect(draw()).not.toContain("第 1 章");
+  await press("查看章节");
+  const expanded = draw();
+  expect(expanded).toContain("第 2 章");
+  expect(expanded.indexOf("第 1 章")).toBeLessThan(expanded.indexOf("第 2 章"));
+  await press("收起章节");
+  expect(draw()).not.toContain("第 1 章");
+});
+
+it("does not change the Bible language behind an open chooser when storage replies late", async () => {
+  const saved = deferred<string>();
+  ui.storedTab.mockReturnValueOnce(saved.promise);
+  draw();
+  await press("指定书卷");
+  draw();
+  saved.resolve("zh");
+  await Promise.resolve();
+  draw();
+  await press("创世纪");
+  expect(ui.prepare).toHaveBeenCalledExactlyOnceWith(
+    { kind: "book", bookId: "genesis" },
+    "en",
+  );
+});
+
+it("shows a failed Bible preparation after switching to Songs", async () => {
+  const pending = deferred<DownloadPlan>();
+  ui.prepare.mockReturnValueOnce(pending.promise);
+  draw();
+  await press("整部圣经");
+  draw();
+  await press("诗歌");
+  pending.reject(new Error("network"));
+  await Promise.resolve();
+  await Promise.resolve();
+  const html = draw();
+  expect(html).toContain("暂时无法获取下载清单");
+  expect(html).not.toContain("选择下载范围");
 });

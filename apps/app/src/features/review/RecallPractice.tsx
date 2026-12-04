@@ -106,23 +106,18 @@ export function RecallPractice({
             </Txt>
             <View
               style={{
-                flexDirection: "row",
+                width: "100%",
                 alignItems: "center",
-                gap: 6,
-                flexWrap: "wrap",
-                justifyContent: "center",
+                marginTop: 4,
               }}
             >
-              {!!lookup.entry?.phonetic && (
-                <Txt style={{ color: c.textMuted, fontSize: 13 }}>
-                  {lookup.entry.phonetic}
-                </Txt>
-              )}
               <WordPronunciationButton
                 word={word.word}
                 language={word.language}
                 entry={lookup.entry}
                 compact={width < 760 && showing}
+                showPhonetics={showing}
+                centered
               />
             </View>
           </View>

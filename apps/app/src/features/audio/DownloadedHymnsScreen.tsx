@@ -1,4 +1,4 @@
-import { ScrollView, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { OfflineHymnsSection } from "../downloads/OfflineHymnsSection";
 import { useI18n } from "../../shared/i18n";
 import {
@@ -13,14 +13,13 @@ export function DownloadedHymnsScreen() {
   return (
     <MusicLibraryView>
       <MusicLibraryHeader title={bi("已下载", "Downloaded")} back />
-      <ScrollView
+      <OfflineHymnsSection
+        standalone
         contentContainerStyle={{
           paddingHorizontal: libraryGutter(width),
           paddingBottom: 24,
         }}
-      >
-        <OfflineHymnsSection standalone />
-      </ScrollView>
+      />
     </MusicLibraryView>
   );
 }

@@ -1,3 +1,5 @@
+import type { AudioTrack, RepeatMode } from "./models";
+
 export type MusicPlaylistSelection =
   { kind: "favorites" } | { kind: "personal" | "cloud"; id: string };
 
@@ -24,6 +26,150 @@ export interface HymnReference {
 
 export interface RecentHymn extends HymnReference {
   playedAt: number;
+}
+
+export interface LastHymnPlayback extends HymnReference {
+  position: number;
+  duration?: number;
+  queueIds?: string[];
+  repeat?: RepeatMode;
+  rate?: number;
+  volume?: number;
+  updatedAt: number;
+}
+
+const MAX_SAVED_HYMN_QUEUE = 2000;
+const HYMN_RESUME_END_MARGIN = 1.5;
+const HYMN_REPEAT_MODES: readonly RepeatMode[] = [
+  "off",
+  "verse",
+  "chapter",
+  "shuffle",
+];
+
+function roundTenths(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function roundHundredths(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function sanitizeLastHymnPlayback(
+  value: LastHymnPlayback,
+): LastHymnPlayback | null {
+  const id = typeof value.id === "string" ? value.id.trim() : "";
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  if (
+    !id ||
+    !title ||
+    typeof value.position !== "number" ||
+    !Number.isFinite(value.position) ||
+    value.position < 0 ||
+    typeof value.updatedAt !== "number" ||
+    !Number.isFinite(value.updatedAt) ||
+    value.updatedAt <= 0
+  )
+    return null;
+  const duration =
+    typeof value.duration === "number" &&
+    Number.isFinite(value.duration) &&
+    value.duration > 0
+      ? roundTenths(value.duration)
+      : undefined;
+  const rawPosition = roundTenths(value.position);
+  const position =
+    duration !== undefined ? Math.min(rawPosition, duration) : rawPosition;
+  let queueIds: string[] | undefined;
+  if (Array.isArray(value.queueIds)) {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const item of value.queueIds) {
+      if (unique.length >= MAX_SAVED_HYMN_QUEUE) break;
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      unique.push(trimmed);
+    }
+    if (unique.length > 0 && seen.has(id)) queueIds = unique;
+  }
+  const repeat =
+    typeof value.repeat === "string" &&
+    HYMN_REPEAT_MODES.includes(value.repeat as RepeatMode)
+      ? (value.repeat as RepeatMode)
+      : undefined;
+  const rate =
+    typeof value.rate === "number" &&
+    Number.isFinite(value.rate) &&
+    value.rate >= 0.25 &&
+    value.rate <= 4
+      ? roundHundredths(value.rate)
+      : undefined;
+  const volume =
+    typeof value.volume === "number" &&
+    Number.isFinite(value.volume) &&
+    value.volume >= 0 &&
+    value.volume <= 1
+      ? roundHundredths(value.volume)
+      : undefined;
+  return {
+    id,
+    title,
+    position,
+    ...(duration !== undefined ? { duration } : {}),
+    ...(queueIds ? { queueIds } : {}),
+    ...(repeat !== undefined ? { repeat } : {}),
+    ...(rate !== undefined ? { rate } : {}),
+    ...(volume !== undefined ? { volume } : {}),
+    updatedAt: value.updatedAt,
+  };
+}
+
+export function restoreLastHymnPlayback(
+  value: unknown,
+): LastHymnPlayback | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  return sanitizeLastHymnPlayback({
+    id: row.id as string,
+    title: row.title as string,
+    position: row.position as number,
+    duration: row.duration as number | undefined,
+    queueIds: row.queueIds as string[] | undefined,
+    repeat: row.repeat as RepeatMode | undefined,
+    rate: row.rate as number | undefined,
+    volume: row.volume as number | undefined,
+    updatedAt: row.updatedAt as number,
+  });
+}
+
+export function resumeHymnPosition(
+  position: number,
+  duration?: number,
+): number {
+  if (!Number.isFinite(position) || position <= 0) return 0;
+  if (duration !== undefined && Number.isFinite(duration) && duration > 0) {
+    if (duration > 5 && position >= duration - HYMN_RESUME_END_MARGIN)
+      return 0;
+    return Math.min(position, duration);
+  }
+  return position;
+}
+
+export function resolveResumeHymnQueue(
+  last: Pick<LastHymnPlayback, "id" | "queueIds">,
+  catalog: AudioTrack[],
+): { queue: AudioTrack[]; index: number } | null {
+  const byId = new Map(catalog.map((track) => [track.id, track]));
+  if (!byId.has(last.id)) return null;
+  if (last.queueIds?.length) {
+    const queue = last.queueIds.flatMap((id) => byId.get(id) ?? []);
+    const index = queue.findIndex((track) => track.id === last.id);
+    if (index >= 0) return { queue, index };
+  }
+  const index = catalog.findIndex((track) => track.id === last.id);
+  return index >= 0 ? { queue: catalog, index } : null;
 }
 
 export function restoreRecentHymns(value: unknown): RecentHymn[] {

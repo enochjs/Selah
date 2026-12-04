@@ -1,13 +1,23 @@
-import React, { type Ref, type ElementRef } from "react";
-import { Image, Text, View } from "react-native";
+import React, { useRef, type Ref, type ElementRef } from "react";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
+  dailyVerseArtwork,
+  dailyVerseBackdrop,
+} from "../../data/daily-verse-artwork";
+import {
   layoutShareText,
+  shareGradientLocations,
   shareImageGradient,
+  shareInk,
+  shareMutedInk,
+  sharePaper,
+  scriptureBackdropGradient,
+  scriptureBackdropLocations,
   type DailyVerseSharePayload,
   type ShareImageFormat,
 } from "../../domain/daily-verse-sharing";
-import { dailyVerseShareBackground } from "./share-background";
+import { fonts } from "../../shared/theme";
 
 export function DailyVerseShareArtwork({
   payload,
@@ -23,7 +33,13 @@ export function DailyVerseShareArtwork({
   onError: () => void;
 }) {
   const layout = layoutShareText(payload, format);
-  const textStyle = { color: "#ffffff", fontFamily: undefined };
+  const textStyle = { color: shareInk };
+  const artwork = dailyVerseArtwork(payload.date, payload.artworkId);
+  const imagesReady = useRef({ backdrop: false, artwork: false });
+  const finishImage = (layer: keyof typeof imagesReady.current) => {
+    imagesReady.current[layer] = true;
+    if (imagesReady.current.backdrop && imagesReady.current.artwork) onReady();
+  };
   return (
     <View
       ref={captureRef}
@@ -31,29 +47,53 @@ export function DailyVerseShareArtwork({
       style={{
         width: layout.width,
         height: layout.height,
-        backgroundColor: "#18251e",
+        backgroundColor: sharePaper,
         overflow: "hidden",
       }}
     >
       <Image
-        source={dailyVerseShareBackground}
+        source={dailyVerseBackdrop(payload.date, payload.artworkId)}
         resizeMode="cover"
-        onLoad={onReady}
-        onError={onError}
+        fadeDuration={0}
+        onLoad={() => finishImage("backdrop")}
+        onError={() => finishImage("backdrop")}
+        style={[
+          StyleSheet.absoluteFill,
+          { width: layout.width, height: layout.height },
+        ]}
+      />
+      <LinearGradient
+        colors={scriptureBackdropGradient}
+        locations={scriptureBackdropLocations}
         style={{
           position: "absolute",
           top: 0,
+          width: layout.width,
+          height: layout.photoY,
+        }}
+      />
+      <Image
+        source={artwork}
+        resizeMode="cover"
+        fadeDuration={0}
+        onLoad={() => finishImage("artwork")}
+        onError={onError}
+        style={{
+          position: "absolute",
+          top: layout.photoY,
           left: 0,
           width: layout.width,
-          height: layout.height,
+          height: layout.photoHeight,
         }}
       />
       <LinearGradient
         colors={shareImageGradient}
+        locations={shareGradientLocations}
         style={{
           position: "absolute",
+          top: layout.photoY,
           width: layout.width,
-          height: layout.height,
+          height: layout.photoBlendHeight,
         }}
       />
       <Text
@@ -79,7 +119,7 @@ export function DailyVerseShareArtwork({
             style={{
               ...textStyle,
               fontSize: 20,
-              opacity: 0.8,
+              color: shareMutedInk,
               marginBottom: 12,
             }}
           >
@@ -93,7 +133,11 @@ export function DailyVerseShareArtwork({
                 ...textStyle,
                 fontSize: block.fontSize,
                 lineHeight: block.lineHeight,
-                opacity: block.secondary ? 0.88 : 1,
+                color: block.secondary ? shareMutedInk : shareInk,
+                fontFamily:
+                  (i === 0) === (payload.primaryLocale === "en")
+                    ? fonts.serif
+                    : fonts.scriptureZh,
               }}
             >
               {line || " "}
@@ -121,7 +165,7 @@ export function DailyVerseShareArtwork({
           top: layout.dateY,
           left: 96,
           fontSize: 22,
-          opacity: 0.8,
+          color: shareMutedInk,
         }}
       >
         {payload.date} · Selah

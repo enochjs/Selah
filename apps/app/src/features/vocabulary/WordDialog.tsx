@@ -233,30 +233,19 @@ function WordDialogContent({
           </View>
           <View
             style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 8,
-              marginTop: 4,
+              gap: 6,
+              marginTop: 6,
             }}
           >
-            {!!entry && (entry.phonetic || entry.lemma !== normalized) && (
+            {!!entry && entry.lemma !== normalized && (
               <Txt
                 style={{
                   color: c.textMuted,
-                  fontSize: 13,
-                  lineHeight: 21,
-                  flexShrink: 1,
+                  fontSize: 12,
+                  lineHeight: 18,
                 }}
               >
-                {[
-                  entry.phonetic,
-                  entry.lemma !== normalized
-                    ? bi("原形 ", "Base form ") + entry.lemma
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {bi("原形 ", "Base form ") + entry.lemma}
               </Txt>
             )}
             <WordPronunciationButton
@@ -264,6 +253,7 @@ function WordDialogContent({
               language={language}
               entry={entry}
               compact
+              showPhonetics
             />
           </View>
         </View>

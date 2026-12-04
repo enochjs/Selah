@@ -2,26 +2,38 @@ import type { ElementRef, RefObject } from "react";
 import type { View } from "react-native";
 import { Asset } from "expo-asset";
 import {
+  dailyVerseArtwork,
+  dailyVerseBackdrop,
+} from "../../data/daily-verse-artwork";
+import {
   layoutShareText,
+  shareGradientLocations,
   shareImageFilename,
   shareImageGradient,
+  shareInk,
+  shareMutedInk,
+  sharePaper,
+  scriptureBackdropGradient,
+  scriptureBackdropLocations,
   type DailyVerseSharePayload,
   type ShareImageFormat,
 } from "../../domain/daily-verse-sharing";
-import { dailyVerseShareBackground } from "./share-background";
 export interface PreparedShareImage {
   uri: string;
   share: () => Promise<void>;
   save?: () => void;
   dispose: () => void;
 }
-export async function prepareShareImage(
-  payload: DailyVerseSharePayload,
-  format: ShareImageFormat,
-  _ref: RefObject<ElementRef<typeof View> | null>,
-): Promise<PreparedShareImage> {
-  await document.fonts.ready;
-  const response = await fetch(Asset.fromModule(dailyVerseShareBackground).uri);
+async function loadImage(background: ReturnType<typeof dailyVerseArtwork>) {
+  const backgroundUri =
+    typeof background === "number" || typeof background === "string"
+      ? Asset.fromModule(background).uri
+      : "uri" in background
+        ? background.uri
+        : undefined;
+  if (!backgroundUri)
+    throw new Error("背景图片加载失败 / Could not load background image");
+  const response = await fetch(backgroundUri);
   if (!response.ok)
     throw new Error("背景图片加载失败 / Could not load background image");
   const sourceUrl = URL.createObjectURL(await response.blob());
@@ -32,6 +44,19 @@ export async function prepareShareImage(
   } finally {
     URL.revokeObjectURL(sourceUrl);
   }
+  return image;
+}
+
+export async function prepareShareImage(
+  payload: DailyVerseSharePayload,
+  format: ShareImageFormat,
+  _ref: RefObject<ElementRef<typeof View> | null>,
+): Promise<PreparedShareImage> {
+  const [image, backdrop] = await Promise.all([
+    loadImage(dailyVerseArtwork(payload.date, payload.artworkId)),
+    loadImage(dailyVerseBackdrop(payload.date, payload.artworkId)),
+    document.fonts.ready,
+  ]);
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context)
@@ -43,25 +68,59 @@ export async function prepareShareImage(
   const layout = layoutShareText(payload, format, measure);
   canvas.width = layout.width;
   canvas.height = layout.height;
-  const scale = Math.max(
-    canvas.width / image.width,
-    canvas.height / image.height,
+  context.fillStyle = sharePaper;
+  context.fillRect(0, 0, layout.width, layout.height);
+  const drawArtwork = (image: HTMLImageElement, y: number, height: number) => {
+    const scale = Math.max(layout.width / image.width, height / image.height);
+    const cropWidth = layout.width / scale;
+    const cropHeight = height / scale;
+    context.drawImage(
+      image,
+      (image.width - cropWidth) / 2,
+      (image.height - cropHeight) / 2,
+      cropWidth,
+      cropHeight,
+      0,
+      y,
+      layout.width,
+      height,
+    );
+  };
+  const drawGradient = (
+    y: number,
+    height: number,
+    colors: readonly string[],
+    stops: readonly number[],
+  ) => {
+    const gradient = context.createLinearGradient(0, y, 0, y + height);
+    colors.forEach((color, i) => gradient.addColorStop(stops[i], color));
+    context.fillStyle = gradient;
+    context.fillRect(0, y, layout.width, height);
+  };
+  drawArtwork(backdrop, 0, layout.height);
+  drawGradient(
+    0,
+    layout.photoY,
+    scriptureBackdropGradient,
+    scriptureBackdropLocations,
   );
-  context.drawImage(
-    image,
-    (canvas.width - image.width * scale) / 2,
-    (canvas.height - image.height * scale) / 2,
-    image.width * scale,
-    image.height * scale,
+  drawArtwork(image, layout.photoY, layout.photoHeight);
+  drawGradient(
+    layout.photoY,
+    layout.photoBlendHeight,
+    shareImageGradient,
+    shareGradientLocations,
   );
-  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
-  shareImageGradient.forEach((color, i) => gradient.addColorStop(i / 2, color));
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
   context.textBaseline = "top";
-  const draw = (text: string, size: number, y: number, opacity = 1) => {
-    context.fillStyle = `rgba(255,255,255,${opacity})`;
-    context.font = `${size}px sans-serif`;
+  const draw = (
+    text: string,
+    size: number,
+    y: number,
+    color = shareInk,
+    family = "sans-serif",
+  ) => {
+    context.fillStyle = color;
+    context.font = `${size}px ${family}`;
     context.fillText(text, 96, y);
   };
   draw("SELAH · 每日经文", 24, 90);
@@ -70,19 +129,20 @@ export async function prepareShareImage(
       i === 0 ? layout.primaryVersion : layout.secondaryVersion,
       20,
       block.y,
-      0.8,
+      shareMutedInk,
     );
     block.lines.forEach((line, j) =>
       draw(
         line,
         block.fontSize,
         block.y + 32 + j * block.lineHeight,
-        block.secondary ? 0.88 : 1,
+        block.secondary ? shareMutedInk : shareInk,
+        (i === 0) === (payload.primaryLocale === "en") ? "serif" : "sans-serif",
       ),
     );
   });
   draw(payload.reference, 28, layout.referenceY);
-  draw(`${payload.date} · Selah`, 22, layout.dateY, 0.8);
+  draw(`${payload.date} · Selah`, 22, layout.dateY, shareMutedInk);
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(
       (value) =>
