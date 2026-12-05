@@ -35,6 +35,11 @@ def recording_entry(receipt, artifact, text_sha):
               'alignmentStatus': 'pending', 'mediaSha256': receipt['sha256'],
               'sourceUrl': receipt['url'], 'sourceSite': SITE,
               'voiceType': 'human', 'translationId': 'niv' if receipt['locale'] == 'en' else 'cuv'}
+    if receipt.get('deliverySha256'):
+        result['path'] = receipt['deliveryPath']
+        result['deliverySha256'] = receipt['deliverySha256']
+        if receipt.get('deliveryProfile'):
+            result['deliveryProfile'] = receipt['deliveryProfile']
     recipe = (artifact or {}).get('qualityRecipe', LEGACY_QUALITY_RECIPE)
     recognizer = (artifact or {}).get('recognizer', 'Systran/faster-whisper-small')
     if (not artifact or recipe not in SUPPORTED_RECIPES
@@ -217,6 +222,12 @@ def publish_locked(snapshot, root):
                 if not file_matches(root / 'storage/resources/media' / (receipts[key]['sha256'] + '.mp3'),
                                     receipts[key]['sha256']):
                     raise ValueError(f'Missing or corrupt source recording: {key}')
+                if receipts[key].get('deliverySha256'):
+                    delivery_sha = receipts[key]['deliverySha256']
+                    if receipts[key].get('deliveryPath') != f'/api/audio/resources/{delivery_sha}.mp3':
+                        raise ValueError(f'Invalid delivery path: {key}')
+                    if not file_matches(root / 'storage/resources/media' / (delivery_sha + '.mp3'), delivery_sha):
+                        raise ValueError(f'Missing or corrupt delivery recording: {key}')
                 if entry.get('verseFiles'):
                     if not file_matches(root / 'storage/resources/timings' / entry['vttFile'], entry['vttSha256']):
                         raise ValueError(f'Missing or corrupt WebVTT: {key}')

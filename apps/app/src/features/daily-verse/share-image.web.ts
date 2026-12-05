@@ -1,10 +1,7 @@
 import type { ElementRef, RefObject } from "react";
 import type { View } from "react-native";
 import { Asset } from "expo-asset";
-import {
-  dailyVerseArtwork,
-  dailyVerseBackdrop,
-} from "../../data/daily-verse-artwork";
+import * as artworkData from "../../data/daily-verse-artwork";
 import {
   layoutShareText,
   shareGradientLocations,
@@ -24,7 +21,9 @@ export interface PreparedShareImage {
   save?: () => void;
   dispose: () => void;
 }
-async function loadImage(background: ReturnType<typeof dailyVerseArtwork>) {
+async function loadImage(
+  background: ReturnType<typeof artworkData.dailyVerseArtwork>,
+) {
   const backgroundUri =
     typeof background === "number" || typeof background === "string"
       ? Asset.fromModule(background).uri
@@ -53,10 +52,19 @@ export async function prepareShareImage(
   _ref: RefObject<ElementRef<typeof View> | null>,
 ): Promise<PreparedShareImage> {
   const [image, backdrop] = await Promise.all([
-    loadImage(dailyVerseArtwork(payload.date, payload.artworkId)),
-    loadImage(dailyVerseBackdrop(payload.date, payload.artworkId)),
+    loadImage(artworkData.dailyVerseArtwork(payload.date, payload.artworkId)),
+    loadImage(artworkData.dailyVerseBackdrop(payload.date, payload.artworkId)),
     document.fonts.ready,
   ]);
+  let focusY = 0.5;
+  try {
+    focusY = artworkData.dailyVerseArtworkForShare(
+      payload.date,
+      payload.artworkId,
+    ).focusY;
+  } catch {
+    focusY = 0.5;
+  }
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context)
@@ -70,14 +78,20 @@ export async function prepareShareImage(
   canvas.height = layout.height;
   context.fillStyle = sharePaper;
   context.fillRect(0, 0, layout.width, layout.height);
-  const drawArtwork = (image: HTMLImageElement, y: number, height: number) => {
+  const drawArtwork = (
+    image: HTMLImageElement,
+    y: number,
+    height: number,
+    verticalFocus = 0.5,
+  ) => {
     const scale = Math.max(layout.width / image.width, height / image.height);
     const cropWidth = layout.width / scale;
     const cropHeight = height / scale;
+    const clampedFocus = Math.min(1, Math.max(0, verticalFocus));
     context.drawImage(
       image,
       (image.width - cropWidth) / 2,
-      (image.height - cropHeight) / 2,
+      (image.height - cropHeight) * clampedFocus,
       cropWidth,
       cropHeight,
       0,
@@ -104,7 +118,7 @@ export async function prepareShareImage(
     scriptureBackdropGradient,
     scriptureBackdropLocations,
   );
-  drawArtwork(image, layout.photoY, layout.photoHeight);
+  drawArtwork(image, layout.photoY, layout.photoHeight, focusY);
   drawGradient(
     layout.photoY,
     layout.photoBlendHeight,

@@ -438,33 +438,39 @@ export class DownloadManager {
       this.removingKeys.clear();
     }
   }
-  private updateWaiting() {
-    const chapters = { ...this.state.chapters };
+  private updateWaiting(): boolean {
+    const allowed = this.allowed();
+    let chapters: OfflineState["chapters"] | null = null;
     for (const [key, chapter] of Object.entries(this.state.chapters)) {
       if (["queued", "waiting", "downloading"].includes(chapter.status)) {
+        const nextStatus = allowed
+          ? chapter.status === "downloading"
+            ? "downloading"
+            : "queued"
+          : "waiting";
+        if (nextStatus === chapter.status) continue;
+        chapters ??= { ...this.state.chapters };
         this.checkpoint.chapter(key);
-        chapters[key] = {
-          ...chapter,
-          status: this.allowed()
-            ? chapter.status === "downloading"
-              ? "downloading"
-              : "queued"
-            : "waiting",
-        };
+        chapters[key] = { ...chapter, status: nextStatus };
       }
     }
-    this.change({ chapters });
-    if (!this.allowed()) this.controller?.abort();
+    if (chapters) this.change({ chapters });
+    if (!allowed) this.controller?.abort();
+    return chapters !== null;
   }
   setNetwork(network: OfflineState["network"]): void {
-    const chapters = { ...this.state.chapters };
+    if (network === this.state.network) return;
+    let chapters: OfflineState["chapters"] | null = null;
     if (network === "offline")
-      for (const [key, chapter] of Object.entries(chapters))
-        if (chapter.status === "failed" && chapter.error === "network")
+      for (const [key, chapter] of Object.entries(this.state.chapters))
+        if (chapter.status === "failed" && chapter.error === "network") {
+          chapters ??= { ...this.state.chapters };
+          this.checkpoint.chapter(key);
           chapters[key] = { ...chapter, status: "waiting", error: undefined };
-    this.change({ network, chapters });
-    this.updateWaiting();
-    this.checkpoint.schedule();
+        }
+    this.change(chapters ? { network, chapters } : { network });
+    const waitingChanged = this.updateWaiting();
+    if (chapters || waitingChanged) this.checkpoint.schedule();
     void this.work();
   }
   private async work() {

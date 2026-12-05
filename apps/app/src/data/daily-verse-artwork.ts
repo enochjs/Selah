@@ -4,9 +4,12 @@ import {
   type DailyVerseReference,
 } from "@selah/content/daily-verses";
 import { dailyArtworkIndex } from "../domain/daily-verse-sharing";
-import { dailyVerseArtworkAssets } from "./daily-verse-artwork-assets";
+import {
+  dailyVerseArtworkAssets,
+  type DailyVerseArtworkAsset,
+} from "./daily-verse-artwork-assets";
 
-type Artwork = (typeof dailyVerseArtworkAssets)[number];
+export type DailyVerseArtwork = DailyVerseArtworkAsset;
 
 function referenceKey({
   bookId,
@@ -23,10 +26,8 @@ const themeByReference = new Map(
     artworkTheme,
   ]),
 );
-const artworkById = new Map<string, Artwork>();
-const artworkByTheme = new Map<string, Artwork[]>();
-const legacyArtwork = new Map<number, Artwork>();
-const newArtwork: Artwork[] = [];
+const artworkById = new Map<string, DailyVerseArtwork>();
+const artworkByTheme = new Map<string, DailyVerseArtwork[]>();
 
 for (const artwork of dailyVerseArtworkAssets) {
   artworkById.set(artwork.id, artwork);
@@ -35,28 +36,20 @@ for (const artwork of dailyVerseArtworkAssets) {
     matching.push(artwork);
     artworkByTheme.set(theme, matching);
   }
-  if (artwork.legacyIndex === undefined) newArtwork.push(artwork);
-  else legacyArtwork.set(artwork.legacyIndex, artwork);
 }
 
-// Keep each surviving image at its original date offset. Fill removed slots with new images.
-const legacyArtworkCount = 38;
-const legacyRotation = Array.from(
-  { length: legacyArtworkCount },
-  (_, index) => legacyArtwork.get(index) ?? newArtwork.shift(),
-);
-const fallbackRotation = [...legacyRotation, ...newArtwork];
 const previousSixDays = 6 * 86_400_000;
 const selectionsByCatalog = new WeakMap<
   DailyVerseCatalog,
-  Map<string, Artwork>
+  Map<string, DailyVerseArtwork>
 >();
 
 function firstUnused(
-  candidates: readonly (Artwork | undefined)[],
+  candidates: readonly DailyVerseArtwork[],
   start: number,
   recent?: ReadonlySet<string>,
-): Artwork | undefined {
+): DailyVerseArtwork | undefined {
+  if (!candidates.length) return undefined;
   for (let offset = 0; offset < candidates.length; offset++) {
     const artwork = candidates[(start + offset) % candidates.length];
     if (artwork && !recent?.has(artwork.id)) return artwork;
@@ -64,15 +57,19 @@ function firstUnused(
   return undefined;
 }
 
-function fallbackArtwork(date: string, recent?: ReadonlySet<string>): Artwork {
-  const index = dailyArtworkIndex(date, legacyArtworkCount);
+function fallbackArtwork(
+  date: string,
+  recent?: ReadonlySet<string>,
+): DailyVerseArtwork {
+  const index = dailyArtworkIndex(date, dailyVerseArtworkAssets.length);
   return (
-    firstUnused(fallbackRotation, index, recent) ?? dailyVerseArtworkAssets[0]
+    firstUnused(dailyVerseArtworkAssets, index, recent) ??
+    dailyVerseArtworkAssets[0]
   );
 }
 
 function selectSchedule(catalog: DailyVerseCatalog) {
-  const selections = new Map<string, Artwork>();
+  const selections = new Map<string, DailyVerseArtwork>();
   const entries = catalog.items
     .filter((item) => item.status === "approved")
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -84,10 +81,10 @@ function selectSchedule(catalog: DailyVerseCatalog) {
     );
     const used = new Set(recent.map((item) => item.id));
     const theme = themeByReference.get(referenceKey(reference));
-    const matching = theme ? artworkByTheme.get(theme) : undefined;
+    const candidates = (theme && artworkByTheme.get(theme)) || undefined;
     const themed =
-      matching &&
-      firstUnused(matching, dailyArtworkIndex(date, matching.length), used);
+      candidates &&
+      firstUnused(candidates, dailyArtworkIndex(date, candidates.length), used);
     const artwork = themed ?? fallbackArtwork(date, used);
     selections.set(date, artwork);
     recent.push({ timestamp, id: artwork.id });
@@ -98,7 +95,7 @@ function selectSchedule(catalog: DailyVerseCatalog) {
 export function dailyVerseArtworkSelection(
   date: string,
   catalog?: DailyVerseCatalog,
-) {
+): DailyVerseArtwork {
   if (catalog) {
     let selections = selectionsByCatalog.get(catalog);
     if (!selections) {
@@ -111,7 +108,10 @@ export function dailyVerseArtworkSelection(
   return fallbackArtwork(date);
 }
 
-function artworkForShare(date: string, artworkId?: string) {
+export function dailyVerseArtworkForShare(
+  date: string,
+  artworkId?: string,
+): DailyVerseArtwork {
   return (
     (artworkId && artworkById.get(artworkId)) ||
     dailyVerseArtworkSelection(date)
@@ -119,13 +119,9 @@ function artworkForShare(date: string, artworkId?: string) {
 }
 
 export function dailyVerseArtwork(date: string, artworkId?: string) {
-  return artworkForShare(date, artworkId).image;
-}
-
-export function dailyVerseHomeArtwork(date: string, artworkId?: string) {
-  return dailyVerseArtwork(date, artworkId);
+  return dailyVerseArtworkForShare(date, artworkId).image;
 }
 
 export function dailyVerseBackdrop(date: string, artworkId?: string) {
-  return artworkForShare(date, artworkId).backdrop;
+  return dailyVerseArtworkForShare(date, artworkId).backdrop;
 }

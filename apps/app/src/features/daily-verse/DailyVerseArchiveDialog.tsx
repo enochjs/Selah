@@ -13,7 +13,7 @@ import { Dialog, Button, Txt } from "../../shared/ui";
 import { fonts } from "../../shared/theme";
 import { useTheme } from "../../shared/theme-context";
 import { useI18n } from "../../shared/i18n";
-import { DailyVerseCard } from "./DailyVerseCard";
+import { DailyVerseCard, focusCropFrame } from "./DailyVerseCard";
 import { formatDailyVerseText } from "./format-scripture";
 
 export function DailyVerseArchiveDialog({
@@ -130,6 +130,14 @@ function ArchiveRow({
   const { locale } = useI18n();
   const passage = dailyPassage(entry.reference, bibleRepository);
   if (!passage) return null;
+  const artwork = dailyVerseArtworkSelection(entry.date, catalog);
+  const thumbCrop = focusCropFrame(
+    62,
+    72,
+    artwork.width,
+    artwork.height,
+    artwork.focusY,
+  );
   return (
     <Pressable
       accessibilityRole="button"
@@ -155,8 +163,14 @@ function ArchiveRow({
         }}
       >
         <Image
-          source={dailyVerseArtworkSelection(entry.date, catalog).image}
-          style={{ width: "100%", height: "100%" }}
+          source={artwork.image}
+          style={{
+            position: "absolute",
+            left: thumbCrop.left,
+            top: thumbCrop.top,
+            width: thumbCrop.width,
+            height: thumbCrop.height,
+          }}
           resizeMode="cover"
         />
       </View>

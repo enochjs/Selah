@@ -307,42 +307,32 @@ export function AudioProvider({ children }: PropsWithChildren) {
           track.locale === state.primaryLocale
         )
           return;
-        const passage = track.scripturePassage
-          ? resolveScripturePlayback(
-              {
-                bookId: track.bookId,
-                chapter: track.chapter,
-                ...track.scripturePassage,
-              },
-              state.primaryLocale,
-              "passage",
-            )
-          : null;
-        const tracks = passage
-          ? ("tracks" in passage ? passage.tracks : [])
-          : chapterTracks(track.bookId, track.chapter, state.primaryLocale);
+        if (track.scripturePassage) {
+          session.pause();
+          return;
+        }
+        const tracks = chapterTracks(
+          track.bookId,
+          track.chapter,
+          state.primaryLocale,
+        );
         void session.switchNarration(tracks).then((switched) => {
           if (
             switched ||
             useAppStore.getState().primaryLocale !== state.primaryLocale
           )
             return;
-          const missing = passage
-            ? "unavailable" in passage && passage.unavailable === "missing"
-            : track.verse !== undefined &&
-              isVerseMissing(
-                getChapterRecording(
-                  track.bookId!,
-                  track.chapter!,
-                  state.primaryLocale,
-                ),
-                track.verse,
-              );
-          const unaligned =
-            tracks.length > 0 ||
-            (passage &&
-              "unavailable" in passage &&
-              passage.unavailable === "unaligned");
+          const missing =
+            track.verse !== undefined &&
+            isVerseMissing(
+              getChapterRecording(
+                track.bookId!,
+                track.chapter!,
+                state.primaryLocale,
+              ),
+              track.verse,
+            );
+          const unaligned = tracks.length > 0;
           notify(
             missing
               ? "原录音未朗读本节，已暂停。 / This verse is not narrated in the source recording. Playback paused."

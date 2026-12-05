@@ -12,9 +12,9 @@ import {
 export function useScripturePlayback(reference?: ScriptureReference | null) {
   const { track, playing, playQueue, toggle, passageRepeat, setPassageRepeat } =
     useAudio();
-  const primaryLocale = useAppStore((state) => state.primaryLocale);
+  const { bi, locale } = useI18n();
+  const primaryLocale = useAppStore((state) => state.primaryLocale) ?? locale;
   const notify = useAppStore((state) => state.notify);
-  const { bi } = useI18n();
   const playVerse = useCallback(
     (target: ScriptureReference, onPlay: () => void): boolean => {
       const playback = resolveScripturePlayback(

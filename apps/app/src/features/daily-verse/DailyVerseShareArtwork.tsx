@@ -1,10 +1,8 @@
 import React, { useRef, type Ref, type ElementRef } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  dailyVerseArtwork,
-  dailyVerseBackdrop,
-} from "../../data/daily-verse-artwork";
+import { dailyVerseArtworkForShare } from "../../data/daily-verse-artwork";
+import { focusCropFrame } from "./DailyVerseCard";
 import {
   layoutShareText,
   shareGradientLocations,
@@ -34,7 +32,14 @@ export function DailyVerseShareArtwork({
 }) {
   const layout = layoutShareText(payload, format);
   const textStyle = { color: shareInk };
-  const artwork = dailyVerseArtwork(payload.date, payload.artworkId);
+  const artwork = dailyVerseArtworkForShare(payload.date, payload.artworkId);
+  const photoCrop = focusCropFrame(
+    layout.width,
+    layout.photoHeight,
+    artwork.width,
+    artwork.height,
+    artwork.focusY,
+  );
   const imagesReady = useRef({ backdrop: false, artwork: false });
   const finishImage = (layer: keyof typeof imagesReady.current) => {
     imagesReady.current[layer] = true;
@@ -52,7 +57,7 @@ export function DailyVerseShareArtwork({
       }}
     >
       <Image
-        source={dailyVerseBackdrop(payload.date, payload.artworkId)}
+        source={artwork.backdrop}
         resizeMode="cover"
         fadeDuration={0}
         onLoad={() => finishImage("backdrop")}
@@ -72,20 +77,31 @@ export function DailyVerseShareArtwork({
           height: layout.photoY,
         }}
       />
-      <Image
-        source={artwork}
-        resizeMode="cover"
-        fadeDuration={0}
-        onLoad={() => finishImage("artwork")}
-        onError={onError}
+      <View
         style={{
           position: "absolute",
           top: layout.photoY,
           left: 0,
           width: layout.width,
           height: layout.photoHeight,
+          overflow: "hidden",
         }}
-      />
+      >
+        <Image
+          source={artwork.image}
+          resizeMode="cover"
+          fadeDuration={0}
+          onLoad={() => finishImage("artwork")}
+          onError={onError}
+          style={{
+            position: "absolute",
+            left: photoCrop.left,
+            top: photoCrop.top,
+            width: photoCrop.width,
+            height: photoCrop.height,
+          }}
+        />
+      </View>
       <LinearGradient
         colors={shareImageGradient}
         locations={shareGradientLocations}

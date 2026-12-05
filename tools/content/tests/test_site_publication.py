@@ -121,3 +121,20 @@ class SitePublicationTests(unittest.TestCase):
         artifact['fingerprint'] = site_fingerprint('a' * 64, 'b' * 64, 'en', LEGACY_QUALITY_RECIPE)
         result = recording_entry(self.receipt, artifact, 'b' * 64)
         self.assertEqual(result['alignmentStatus'], 'aligned')
+
+    def test_publishes_delivery_mp3_while_preserving_source_alignment_provenance(self):
+        delivery_sha = 'f' * 64
+        delivery_receipt = {
+            **self.receipt,
+            'deliverySha256': delivery_sha,
+            'deliveryPath': f'/api/audio/resources/{delivery_sha}.mp3',
+            'deliveryProfile': 'mp3-mono-44100hz-64k-noart-v1',
+        }
+        result = recording_entry(delivery_receipt, self.artifact, 'b' * 64)
+        self.assertEqual(result['alignmentStatus'], 'aligned')
+        self.assertEqual(result['path'], f'/api/audio/resources/{delivery_sha}.mp3')
+        self.assertEqual(result['originalPath'], self.receipt['path'])
+        self.assertEqual(result['mediaSha256'], self.receipt['sha256'])
+        self.assertEqual(result['alignment']['sourceAudioSha256'], self.receipt['sha256'])
+        self.assertEqual(result['deliverySha256'], delivery_sha)
+        self.assertEqual(result['deliveryProfile'], 'mp3-mono-44100hz-64k-noart-v1')

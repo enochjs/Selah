@@ -1,0 +1,627 @@
+[
+ {
+  "id": "wm2198173",
+  "title": "约旦河谷",
+  "themes": [
+   "同在",
+   "话语"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:The_Jordan_Valley_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/7/7c/The_Jordan_Valley_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 3872,
+  "height": 2592,
+  "commonsTitle": "File:The Jordan Valley (Unsplash).jpg"
+ },
+ {
+  "id": "wm2183587",
+  "title": "加利利湖畔的岩石",
+  "themes": [
+   "平安",
+   "同在"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Sea_of_Galilee,_Israel_(Unsplash_f9fJ6nxndoo).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/9/94/Sea_of_Galilee%2C_Israel_%28Unsplash_f9fJ6nxndoo%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 5184,
+  "height": 3456,
+  "commonsTitle": "File:Sea of Galilee, Israel (Unsplash f9fJ6nxndoo).jpg"
+ },
+ {
+  "id": "33924951",
+  "title": "加利利山湖",
+  "themes": [
+   "同在",
+   "话语",
+   "平安"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/scenic-view-of-galilee-hills-and-sea-33924951/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/33924951/pexels-photo-33924951.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "20172580",
+  "title": "加利利湖石岸",
+  "themes": [
+   "同在",
+   "平安"
+  ],
+  "focusY": 0.6,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/detail-of-rocky-shore-of-sea-of-galilee-in-israel-water-and-blue-sky-landscape-with-hills-in-the-background-20172580/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/20172580/pexels-photo-20172580.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "30187304",
+  "title": "犹大旷野",
+  "themes": [
+   "话语",
+   "同在"
+  ],
+  "focusY": 0.5,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/stunning-desert-landscape-in-israel-30187304/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/30187304/pexels-photo-30187304.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "33847304",
+  "title": "内盖夫旷野",
+  "themes": [
+   "话语",
+   "同在"
+  ],
+  "focusY": 0.5,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/scenic-desert-landscape-in-israel-s-negev-33847304/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/33847304/pexels-photo-33847304.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "wm1895047",
+  "title": "旷野孤丘",
+  "themes": [
+   "话语",
+   "安息"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Death_Valley_(Unsplash_Damq94mi5uk).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Death_Valley_%28Unsplash_Damq94mi5uk%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 6000,
+  "height": 4000,
+  "commonsTitle": "File:Death Valley (Unsplash Damq94mi5uk).jpg"
+ },
+ {
+  "id": "wm2095787",
+  "title": "风吹沙丘",
+  "themes": [
+   "同在",
+   "话语"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Desert_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/0/09/Desert_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 6000,
+  "height": 4000,
+  "commonsTitle": "File:Desert (Unsplash).jpg"
+ },
+ {
+  "id": "wm2198199",
+  "title": "沙丘连绵",
+  "themes": [
+   "话语",
+   "盼望"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Namib_Desert,_Namibia_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Namib_Desert%2C_Namibia_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 3872,
+  "height": 2592,
+  "commonsTitle": "File:Namib Desert, Namibia (Unsplash).jpg"
+ },
+ {
+  "id": "wm1897892",
+  "title": "雾中湖山",
+  "themes": [
+   "同在",
+   "安息",
+   "光"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Sun_shining_on_a_lake_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/6/60/Sun_shining_on_a_lake_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 4592,
+  "height": 3061,
+  "commonsTitle": "File:Sun shining on a lake (Unsplash).jpg"
+ },
+ {
+  "id": "wm1643582",
+  "title": "风过山谷",
+  "themes": [
+   "牧养",
+   "丰收",
+   "恩典"
+  ],
+  "focusY": 0.5,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Windswept_valley_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/2/22/Windswept_valley_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 4288,
+  "height": 2848,
+  "commonsTitle": "File:Windswept valley (Unsplash).jpg"
+ },
+ {
+  "id": "wm2092955",
+  "title": "雾中层山",
+  "themes": [
+   "光",
+   "同在",
+   "盼望"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Foggy_mountain_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/1/13/Foggy_mountain_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 7360,
+  "height": 4912,
+  "commonsTitle": "File:Foggy mountain (Unsplash).jpg"
+ },
+ {
+  "id": "wm1800340",
+  "title": "晨光远山",
+  "themes": [
+   "新生",
+   "光",
+   "盼望"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Calmness_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/7/77/Calmness_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 4912,
+  "height": 3264,
+  "commonsTitle": "File:Calmness (Unsplash).jpg"
+ },
+ {
+  "id": "wm1801093",
+  "title": "层叠远山",
+  "themes": [
+   "同在",
+   "安息"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Oliver_Wendel_2015_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/0/04/Oliver_Wendel_2015_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 4298,
+  "height": 2418,
+  "commonsTitle": "File:Oliver Wendel 2015 (Unsplash).jpg"
+ },
+ {
+  "id": "wm2162899",
+  "title": "晨雾山谷",
+  "themes": [
+   "光",
+   "盼望",
+   "同在"
+  ],
+  "focusY": 0.45,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Ganekogorta_Mountains_at_Dawn_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5e/Ganekogorta_Mountains_at_Dawn_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 6000,
+  "height": 4000,
+  "commonsTitle": "File:Ganekogorta Mountains at Dawn (Unsplash).jpg"
+ },
+ {
+  "id": "wm1882852",
+  "title": "雾漫原野",
+  "themes": [
+   "安息",
+   "平安"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Fog_over_the_countryside_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/4/43/Fog_over_the_countryside_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 7020,
+  "height": 3828,
+  "commonsTitle": "File:Fog over the countryside (Unsplash).jpg"
+ },
+ {
+  "id": "29184690",
+  "title": "晨雾里的河湾",
+  "themes": [
+   "光",
+   "恩典",
+   "新生"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/serene-foggy-sunrise-over-a-quiet-riverbend-29184690/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/29184690/pexels-photo-29184690.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "wm1697145",
+  "title": "金色草原上的树",
+  "themes": [
+   "恩典",
+   "丰收",
+   "新生"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Tree_in_the_golden_grassland_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Tree_in_the_golden_grassland_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 6000,
+  "height": 4000,
+  "commonsTitle": "File:Tree in the golden grassland (Unsplash).jpg"
+ },
+ {
+  "id": "wm1760283",
+  "title": "晨雾中的树",
+  "themes": [
+   "光",
+   "新生",
+   "恩典"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Dawn_In_The_Country_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/e/ee/Dawn_In_The_Country_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 5312,
+  "height": 2988,
+  "commonsTitle": "File:Dawn In The Country (Unsplash).jpg"
+ },
+ {
+  "id": "wm2265419",
+  "title": "雾中田野",
+  "themes": [
+   "新生",
+   "平安"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Fog_In_Desertland_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Fog_In_Desertland_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 3582,
+  "height": 2015,
+  "commonsTitle": "File:Fog In Desertland (Unsplash).jpg"
+ },
+ {
+  "id": "wm1780236",
+  "title": "雾中荒坡",
+  "themes": [
+   "安息"
+  ],
+  "focusY": 0.5,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Fog_In_Desolate_Fields_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Fog_In_Desolate_Fields_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 6000,
+  "height": 4000,
+  "commonsTitle": "File:Fog In Desolate Fields (Unsplash).jpg"
+ },
+ {
+  "id": "wm2054485",
+  "title": "雾中田野的树",
+  "themes": [
+   "安息",
+   "平安",
+   "恩典"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Foggy_Farm_Fields_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/d/db/Foggy_Farm_Fields_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 6000,
+  "height": 4000,
+  "commonsTitle": "File:Foggy Farm Fields (Unsplash).jpg"
+ },
+ {
+  "id": "32771514",
+  "title": "晚照下的麦田",
+  "themes": [
+   "丰收",
+   "恩典"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/golden-wheat-field-at-sunset-in-turkiye-32771514/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/32771514/pexels-photo-32771514.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "29749221",
+  "title": "安达卢西亚的晨雾",
+  "themes": [
+   "安息",
+   "平安"
+  ],
+  "focusY": 0.5,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/breathtaking-andalusian-countryside-landscape-29749221/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/29749221/pexels-photo-29749221.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "wm2188396",
+  "title": "雾中吃草的羊",
+  "themes": [
+   "牧养",
+   "安息"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Feeding_in_the_Fog_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/f/fc/Feeding_in_the_Fog_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 3264,
+  "height": 2114,
+  "commonsTitle": "File:Feeding in the Fog (Unsplash).jpg"
+ },
+ {
+  "id": "wm2273886",
+  "title": "河谷牧场的羊群",
+  "themes": [
+   "牧养",
+   "恩典"
+  ],
+  "focusY": 0.7,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Sheep_grazing_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/9/94/Sheep_grazing_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 5472,
+  "height": 3648,
+  "commonsTitle": "File:Sheep grazing (Unsplash).jpg"
+ },
+ {
+  "id": "19808985",
+  "title": "绿坡上的羊群",
+  "themes": [
+   "牧养",
+   "同在"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/flock-of-sheep-on-pasture-19808985/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/19808985/pexels-photo-19808985.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "35046793",
+  "title": "薄雾山坡里的羊群",
+  "themes": [
+   "牧养",
+   "安息"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/scenic-winter-landscape-with-grazing-sheep-35046793/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/35046793/pexels-photo-35046793.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "32914656",
+  "title": "晨雾里的牧场",
+  "themes": [
+   "牧养",
+   "安息"
+  ],
+  "focusY": 0.6,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/serene-misty-landscape-with-grazing-sheep-32914656/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/32914656/pexels-photo-32914656.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "ov49d86905",
+  "title": "橄榄园与柏树",
+  "themes": [
+   "丰收",
+   "恩典",
+   "平安"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia",
+  "source": "https://commons.wikimedia.org/w/index.php?curid=151060610",
+  "license": "CC0",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/8/83/Toskanische_Kulturlandschaft_mit_Olivenhain.jpg",
+  "width": 4523,
+  "height": 3006,
+  "openverseId": "49d86905-c9a4-4e83-bc38-37f0bfb1aac0"
+ },
+ {
+  "id": "36944829",
+  "title": "雾里的橄榄树",
+  "themes": [
+   "平安",
+   "盼望",
+   "恩典"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/serene-foggy-morning-in-olive-grove-36944829/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/36944829/pexels-photo-36944829.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "wm1782485",
+  "title": "淡黄的海平线",
+  "themes": [
+   "盼望",
+   "新生"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Ocean_view_towards_the_pale_yellow_horizon_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b9/Ocean_view_towards_the_pale_yellow_horizon_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 5255,
+  "height": 3503,
+  "commonsTitle": "File:Ocean view towards the pale yellow horizon (Unsplash).jpg"
+ },
+ {
+  "id": "wm2069589",
+  "title": "平静的海面",
+  "themes": [
+   "平安",
+   "安息"
+  ],
+  "focusY": 0.5,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Av%C5%9Fa_Adas%C4%B1_horizon_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/9/93/Av%C5%9Fa_Adas%C4%B1_horizon_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 5760,
+  "height": 3840,
+  "commonsTitle": "File:Avşa Adası horizon (Unsplash).jpg"
+ },
+ {
+  "id": "wm1440407",
+  "title": "黎明河谷",
+  "themes": [
+   "新生",
+   "光",
+   "盼望"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Dawn-landscape-mountains-nature-3_(24243399521).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/1/18/Dawn-landscape-mountains-nature-3_%2824243399521%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 5184,
+  "height": 3456,
+  "commonsTitle": "File:Dawn-landscape-mountains-nature-3 (24243399521).jpg"
+ },
+ {
+  "id": "wm2184996",
+  "title": "礁石与晚霞",
+  "themes": [
+   "恩典",
+   "平安"
+  ],
+  "focusY": 0.6,
+  "provider": "wikimedia-commons",
+  "source": "https://commons.wikimedia.org/wiki/File:Oliver_and_Hen_Pritchard-Barrett_2015-04-08_(Unsplash).jpg",
+  "license": "CC0 1.0（Commons 标注 CC0）",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/7/76/Oliver_and_Hen_Pritchard-Barrett_2015-04-08_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "width": 3188,
+  "height": 2391,
+  "commonsTitle": "File:Oliver and Hen Pritchard-Barrett 2015-04-08 (Unsplash).jpg"
+ },
+ {
+  "id": "ov4a0d4782",
+  "title": "云影湖面",
+  "themes": [
+   "恩典",
+   "平安",
+   "盼望"
+  ],
+  "focusY": 0.55,
+  "provider": "wikimedia",
+  "source": "https://commons.wikimedia.org/w/index.php?curid=105649817",
+  "license": "CC0",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Sky_Clouds_Sea.jpg",
+  "width": 5760,
+  "height": 3840,
+  "openverseId": "4a0d4782-5647-4f2d-969c-427c2f489b1f"
+ },
+ {
+  "id": "ov4f9437d1",
+  "title": "河上晨雾",
+  "themes": [
+   "新生",
+   "平安"
+  ],
+  "focusY": 0.5,
+  "provider": "wikimedia",
+  "source": "https://commons.wikimedia.org/w/index.php?curid=112854066",
+  "license": "CC0",
+  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/8/80/Morning_mist_over_a_river_%2851588317913%29.jpg",
+  "width": 2700,
+  "height": 1800,
+  "openverseId": "4f9437d1-968e-4ca1-bb1e-6230d619884f"
+ },
+ {
+  "id": "6335653",
+  "title": "海边的粉色清晨",
+  "themes": [
+   "平安",
+   "安息"
+  ],
+  "focusY": 0.5,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/morning-on-sea-shore-6335653/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/6335653/pexels-photo-6335653.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "36270903",
+  "title": "海上晨曦",
+  "themes": [
+   "光",
+   "平安"
+  ],
+  "focusY": 0.5,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/serene-ocean-sunrise-with-rippled-reflections-36270903/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/36270903/pexels-photo-36270903.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ },
+ {
+  "id": "33673332",
+  "title": "拂晓山影",
+  "themes": [
+   "安息",
+   "平安"
+  ],
+  "focusY": 0.55,
+  "provider": "pexels-existing",
+  "source": "https://www.pexels.com/photo/serene-mountain-lake-at-sunrise-reflection-33673332/",
+  "license": "https://www.pexels.com/license/",
+  "originalUrl": "https://images.pexels.com/photos/33673332/pexels-photo-33673332.jpeg",
+  "note": "已在 assets/daily-artwork，沿用现有文件，只更新 title/themes/focusY"
+ }
+]

@@ -374,10 +374,26 @@ if (websiteResources) {
   for (const recording of Object.values(catalog)) {
     assert.equal(recording.voiceType, "human");
     assert.match(recording.mediaSha256, /^[a-f0-9]{64}$/);
-    assert.equal(
-      recording.path,
-      `/api/audio/resources/${recording.mediaSha256}.mp3`,
-    );
+    if (recording.deliverySha256 !== undefined) {
+      assert.match(recording.deliverySha256, /^[a-f0-9]{64}$/);
+      assert(
+        typeof recording.deliveryProfile === "string" &&
+          recording.deliveryProfile.trim().length > 0,
+      );
+      assert.equal(
+        recording.originalPath,
+        `/api/audio/resources/${recording.mediaSha256}.mp3`,
+      );
+      assert.equal(
+        recording.path,
+        `/api/audio/resources/${recording.deliverySha256}.mp3`,
+      );
+    } else {
+      assert.equal(
+        recording.path,
+        `/api/audio/resources/${recording.mediaSha256}.mp3`,
+      );
+    }
     assert.equal(recording.sourceSite, "https://chineseandenglishbible.com");
   }
 }

@@ -1,0 +1,2 @@
+ M .ai-runs/20261204-daily-verse-visual-reset/plan.md
+?? .ai-runs/20261204-daily-verse-visual-reset/baseline-status.txt

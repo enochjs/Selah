@@ -57,7 +57,7 @@ git diff refs/ai-runs/20261204-daily-verse-visual-reset/baseline "$AFTER" > $R/r
 | `features/daily-verse/DailyVerseCard.tsx` | 视觉、操作栏、图片区 | **视觉推倒重写**（§4）。保留：经文读取、收藏多 key 逻辑、跳原章、分享 payload、不可用提示的数据流 |
 | `data/daily-verse-artwork.ts` | 按主题选图 + legacyIndex 保留旧日期偏移 | **重写选图逻辑**（§3.5），去掉 legacyIndex（这些图从未发布过，不需要兼容） |
 | `data/daily-verse-artwork-assets.ts` | 43×2 个静态 import | **按新图库重新生成** |
-| `assets/daily-artwork/**`（未跟踪） | 43 张图 + 43 张 backdrop + sources.json | **筛选删减、补字段**（§3） |
+| `assets/daily-artwork/**`（未跟踪） | 43 张图 + 43 张 backdrop + sources.json | **换成 §3.2 的新图库**：删 31 张，保留 12 张，新增 28 张 |
 | `domain/daily-verse-sharing.ts` | 纸色常量、分享图上图下文布局、`dailyArtworkIndex` | **复用**。分享图固定用浅纸色，不跟随主题 |
 | `features/daily-verse/DailyVerseShareArtwork.tsx`、`share-image.web.ts` | 分享图改用本地图 | **复用**；只在需要按 `focusY` 裁切时做小改 |
 | `features/daily-verse/DailyVerseArchiveDialog.tsx` | 缩略图改用本地图 | **复用**；缩略图按 `focusY` 裁切 |
@@ -77,7 +77,8 @@ apps/app/src/features/daily-verse/DailyVerseShareArtwork.tsx
 apps/app/src/features/daily-verse/share-image.web.ts
 apps/app/src/data/daily-verse-artwork.ts
 apps/app/src/data/daily-verse-artwork-assets.ts
-apps/app/assets/daily-artwork/**            （删图、sources.json、新增 README.md）
+apps/app/assets/daily-artwork/**            （换图、sources.json、新增 README.md）
+storage/imports/daily-artwork/2026-12-05/**  （原图下载记录，被 git 忽略）
 apps/app/src/features/audio/useScripturePlayback.ts
 apps/app/src/features/audio/scripture-playback.ts
 apps/app/src/features/audio/AudioProvider.tsx   （仅限 passage 相关行，见 §1）
@@ -104,45 +105,29 @@ docs/screenshots/2026-12-*-daily-verse-*.png
 - **禁止**：任何人物（面容、身形、剪影、手）、耶稣或圣徒画像、AI 宗教插画；十字架、鸽子、彩虹、圣经书本、蜡烛、咖啡、面包和陶器摆拍；室内暗景；人造设施很显眼的画面（大棚、电线、塑料护树管）。
 - **技术**：主图 1080 宽、JPEG q≈82；backdrop 180×320，模糊程度和现在一致；在 sources.json 记录来源 URL、授权、原图和派生文件的 sha256。
 
-### 3.2 建议保留的 24 张（缩略图见 `reference/artwork-pool-current-{1,2}.jpg`）
-`10685969` 晨光草坡 · `27307156` 海岬青草坡 · `40752821` 晴空映湖 · `34566380` 晴日山径 · `36270903` 海上晨曦 · `33673332` 拂晓山影 · `33338108` 草地初花 · `6335653` 海边的粉色清晨 · `19808985` 绿坡上的羊群 · `32468377` 柔光与海岸 · `36718186` 春日花野 · `15666607` 海滩初晓 · `33924951` 加利利山湖 · `20172580` 加利利湖石岸 · `30187304` 旷野起伏的山岭 · `33847304` 内盖夫旷野 · `28450914` 橄榄园的缓坡 · `29749221` 安达卢西亚的晨雾 · `36944829` 雾里的橄榄树 · `32914656` 晨雾里的牧场 · `35046793` 薄雾山坡里的羊群 · `29184690` 晨雾里的河湾 · `32771514` 晚照下的麦田 · `13166995` 果园薄暮
+### 3.2 新图库：40 张（2026-12-05 重选，取代原来的 24/19 方案）
+owner 对原图库的多数图也不满意，planner 重新选了一批。**清单以 `artwork-selection.json` 为准**（id、中文标题、主题、focusY、来源页、原图 URL、授权、尺寸都在里面）。横幅效果预览（2.4:1 裁切 + 顶部纸色渐变）见 `reference/final-pool-banners.jpg`。
 
-`27307156`、`40752821`、`34566380` 饱和度偏高：允许在生成派生图时统一做轻度降饱和（≤15%）；做了要在 sources.json 里写明处理方式。
+- **沿用现有的 14 张 Pexels 图**（文件已在 assets 里，只更新 title、themes、focusY）：33924951、20172580、30187304、33847304、29184690、32771514、29749221、19808985、35046793、32914656、36944829、6335653、36270903、33673332。
+- **新增 26 张**，全部是 CC0：大部分是 Wikimedia Commons 上收录的 Unsplash 照片和 Flickr CC0 照片（id 以 `wm` 开头），另有 3 张来自 Openverse，原图同样托管在 Commons（id 以 `ov` 开头）。
+- **2026-12-05 09:05 第一次复查后换掉 6 张**：wm2412959（有拍照的人）、wm1806888（有徒步的人和房车）、ov61c7b255（有载人快艇）、ovc4528067（有 500px 水印）、wm1885731（有网址水印）、ovfa762732（天空有电线）。替换成 wm2162899、wm1897892、p33924951、ov4a0d4782、p29184690、wm2054485。这几个 id 也加进禁用清单。CC0 不要求署名，但来源和授权照样写进 sources.json。
+- 整体气质：旷野和圣经地理（约旦河谷、加利利湖、犹大旷野、内盖夫、沙丘）、层层远山和晨雾、草原和孤树、牧场羊群、橄榄园、平静的海与湖。全部是顶部有浅色天空、雾或水面的开阔构图。
 
-### 3.3 建议剔除的 19 张
-| id | 原因 |
-|---|---|
-| 7501440 逆光嫩芽 | 用户点名：虚化、发闷的微距 |
-| 33211927 草地里的新芽 | 微距，前景虚化，顶部发暗 |
-| 32329364 阳光下的橄榄枝 | 微距，顶部是枝叶不是天空 |
-| 11897299 晨光野花 | 下部可见区域全是虚化的前景花 |
-| 37666344 金色麦穗 | 近景麦秆杂乱，顶部没有留白 |
-| 17437556 田野上的彩虹 | 彩虹符号，天空偏灰 |
-| 12011993 约旦山间水湾 | 顶部是土黄色山体，接不上渐变 |
-| 30239094 秋日葡萄园 | 塑料护树管很显眼，画面杂乱 |
-| 32408793 古墙间的石径 | 暗、压抑、构图憋屈 |
-| 37536652 陶壶与面包 | 灰底摆拍静物 |
-| 12812921 木桌上的饼与杯 | 暗色木桌摆拍 |
-| 29547881 窗边的书与烛 | 书本、蜡烛，杂乱摆拍 |
-| 7445000 织物上的一盏烛 | 床品生活摆拍 |
-| 4790471 窗台烛光 | 室内暗景，顶部深褐 |
-| 15597876 窗格的光影 | 室内暗景 |
-| 32203387 旧窗漏进晨光 | 室内灰墙，和纸色渐变混成一片发脏 |
-| 31561191 晴空下的葡萄园（待定） | 行距拥挤、虚化；owner 不留就删 |
-| 2102619 加利利湖畔田野（待定） | 下部大棚格子显眼；owner 不留就删 |
-| 14095265 隐基底山谷（待定） | 右侧深色岩壁压迫；owner 不留就删 |
+### 3.3 删除现有的 29 张（主图和 backdrop 都删）
+10685969 7501440 27307156 40752821 11897299 34566380 32329364 17437556 31561191 33338108 33211927 32468377 37666344 36718186 15666607 2102619 14095265 12011993 28450914 13166995 30239094 32408793 37536652 32203387 29547881 15597876 4790471 7445000 12812921
 
-剔除的主图和 backdrop 都从磁盘删除（这些文件是未跟踪的，删了没法从 git 恢复；来源 URL 留在本表和 git 历史之外的 `reference/` 缩略图里，需要时可以重新下载）。
+这些文件是未跟踪的，删了 git 恢复不了；缩略图留在 `reference/artwork-pool-current-{1,2}.jpg`，原来的来源 URL 在 `storage/imports/daily-artwork/2026-12-04/previous/sources.json` 和当前 sources.json 里，删除前先把当前 sources.json 备份到 `$R/reference/sources.before.json`。
 
-### 3.4 重新打主题标签，加 `focusY`、`width`、`height`
-现在的覆盖：经文侧「恩典」101 条、「同在」69 条，但保留下来的图里「恩典」只有 2 张。按画面重新打标签（每张 2–4 个主题），满足 goal B3：每个主题 ≥4 张，恩典、同在 ≥6 张。参考：
-- 恩典 ← 晨光草坡、春日花野、草地初花、晚照下的麦田、加利利湖石岸、橄榄园的缓坡
-- 同在 ← 加利利山湖、晴日山径、绿坡上的羊群、雾里的橄榄树、内盖夫旷野、拂晓山影
-- 光 ← 晨光草坡、海上晨曦、晨雾里的河湾、海滩初晓
-- 新生 ← 草地初花、春日花野、晨雾里的河湾、果园薄暮
-- 话语 ← 旷野起伏的山岭、内盖夫旷野、晴日山径、安达卢西亚的晨雾
+### 3.4 下载与派生（新增的 26 张）
+1. **下载**：用 Commons API 拿原图。`action=query&prop=imageinfo&iiprop=url|size|sha1&iiurlwidth=2160&titles=<commonsTitle>`；`ov` 开头的条目，标题从 `originalUrl` 末段 URL 解码得到。User-Agent 必须带联系方式，比如 `SelahArtworkCuration/1.0 (https://www.enochjs.top)`；每次请求间隔 ≥1.5 秒；遇到 429 就停下等，不要绕过。原图（或 2160 宽的缩略图）存到 `storage/imports/daily-artwork/2026-12-05/originals/`（这个目录被 git 忽略），并记录 sha256。
+2. **主图**：`magick <src> -auto-orient -resize 1080x -strip -quality 82 apps/app/assets/daily-artwork/<id>.jpg`。
+3. **backdrop**：做成 180×320，模糊程度和现有 backdrop 一致（先拿 `30187304-backdrop.jpg` 对照，大致是 `-resize 180x320^ -gravity center -extent 180x320 -blur 0x6 -quality 78`，以肉眼看起来一致为准）。
+4. **调色**：`wm2183587`（加利利湖畔的岩石）蓝色太饱和，派生时用 `-modulate 100,78`；`wm2273886`（河谷牧场的羊群）的绿色用 `-modulate 100,90`。其他图不调色。做过的处理写进 sources.json 的 `processing` 字段。
+5. **人物复查**：下载后看每张原图的全尺寸，确认没有任何人物（远处的小人也不行）、人造摆设或文字；发现了就报告 planner，不要自己换图。（`wm2053274` 海岸日出就是因为礁石上摆了一颗菠萝被换掉的。）
+6. **sources.json 每条的字段**：`file, backdropFile, title, themes, focusY, width, height, provider, source, license, originalUrl, originalSha256, sha256, backdropSha256, processing?, author?`（author 从 Commons 的 extmetadata Artist 字段取纯文本）。去掉 `legacyIndex`。
+7. 最后重新生成 `daily-verse-artwork-assets.ts`，用 `montage` 拼一张新图库的缩略图放到 `$R/evidence/artwork-pool-final.jpg`。
 
-每条加 `focusY`（0 是顶对齐，1 是底对齐；默认 0.5，按画面逐张调）以及原图的 `width`/`height`。如果重新打标签后仍有主题不到 4 张，**先停下问 owner**，不要自己去下载新图。
+主题覆盖（已经算过）：平安 16、安息 13、同在 12、恩典 11、盼望 8、光 8、新生 8、话语 7、牧养 6、丰收 4，满足 goal B3。focusY 是按横幅预览估的起始值，真机上可以逐张微调。
 
 ### 3.5 选图逻辑（重写 `data/daily-verse-artwork.ts`）
 - Artwork 结构：`{ id, title, image, backdrop, themes, focusY, width, height }`。
@@ -152,7 +137,7 @@ docs/screenshots/2026-12-*-daily-verse-*.png
 
 ### 3.6 测试（`test/daily-verse-artwork.test.ts`）
 1. sources.json、assets 模块、磁盘文件一一对应；每个 `focusY` 都在 [0,1] 内。
-2. 禁用清单：`good-shepherd`、`galilee-breakfast`、`7501440` 以及 §3.3 里的所有 id 都不存在；sources.json 的 title 和 source 里不能出现 `jesus|christ|cross|dove|rainbow|candle|coffee|bible|person|people|man|woman|portrait|face`。
+2. 禁用清单：`good-shepherd`、`galilee-breakfast`、`wm2053274`、`wm2412959`、`wm1806888`、`ov61c7b255`、`ovc4528067`、`wm1885731`、`ovfa762732` 以及 §3.3 里的 31 个 id 都不存在；sources.json 的 id 集合和 `artwork-selection.json` 完全一致；sources.json 的 title 和 source 里不能出现 `jesus|christ|cross|dove|rainbow|candle|coffee|bible|person|people|man|woman|portrait|face`。
 3. 主题覆盖满足 B3。
 4. 全部 bundled 排期中任意连续 7 天不重复；以西结书 36:26（2026-12-04）选到「新生」；顺序打乱后结果不变。
 5. payload 里是已删除的 id 时会回退，不抛错。
@@ -285,7 +270,7 @@ docs/screenshots/2026-12-*-daily-verse-*.png
 ## 7. 实施顺序
 
 1. **§0 隔离**：建基线 ref，写 `allowlist.regex`，跑一次范围检查确认 `SCOPE OK`。
-2. **§3 图库**：删掉 §3.3 的图（owner 确认 3 张待定之后）→ 重打标签，加 `focusY`、`width`、`height` → 写 README → 重新生成 `daily-verse-artwork-assets.ts` → 重写选图逻辑 → 写 §3.6 测试。用 `montage` 生成保留图的缩略图拼图 `$R/evidence/artwork-pool-final.jpg`。
+2. **§3 图库**：备份 sources.json → 按 §3.4 下载并派生 28 张新图，复查有没有人物 → 删掉 §3.3 的 31 张 → 按 `artwork-selection.json` 重写 sources.json → 写 README → 重新生成 `daily-verse-artwork-assets.ts` → 重写选图逻辑 → 写 §3.6 测试 → 拼图 `$R/evidence/artwork-pool-final.jpg`。
 3. **§4.6 色板 token**（按 owner 选择）。
 4. **§4 卡片重写**：先只做静态布局，在 360 和 412dp 截图自查一轮，然后再接播放状态。
 5. **§5 播放审计**：写测试 → 只修不通过的项。
@@ -314,7 +299,7 @@ docs/screenshots/2026-12-*-daily-verse-*.png
 ## 9. 本轮不做
 
 - 不改服务端、管理后台和服务端排期里的图片（包括清理线上的 AI 耶稣图）；不改 `daily-verse-catalog.ts` 预取远端图片的逻辑。这两件事建议 owner 另开一项。
-- 不下载新图（除非 owner 在 §11 同意）。
+- 不下载 §3.2 清单以外的图。
 - 不改阅读页、聆听页、迷你播放器、Shell 和 HomeScreen 的布局。
 - 不改 `range-playback.ts`、原生 audio-ranges 模块、`domain/audio-session.ts`。
 - 不升版本号、不发布、不提交 git。
@@ -338,7 +323,16 @@ npm run build:app       # 涉及资源和打包，必须跑
 
 ---
 
-## 11. 需要 owner 确认的问题（确认后再交给 coder）
+## 11. owner 决定（2026-12-04 23:23 已确认，全部采用推荐项）
+
+- 往日经文入口：日期本身可以点，「2026年12月4日 ›」。
+- 静夜主题：卡片跟随主题，新增 `dailyPaper` / `dailyInk` / `dailyMutedInk` 色板（§4.6）。
+- 图库：保留 §3.2 的 24 张，§3.3 的 19 张全部删除（3 张待定的也删）。
+- ~~本轮不下载新图~~ → 2026-12-05 改了：owner 对原图库也不满意，让 planner 按审美重新选图。新图库见 §3.2。
+- **本轮先不走 reviewer。** 做完后交给 owner 在真机上看效果（§6 的检查表和截图照做），owner 认可之后再决定要不要评审。
+- owner 原话：“最主要是要好看，要好看，要好看。”审美是第一验收标准：截图自查发现任何不协调、拥挤、比例失衡或渐变发脏的地方，都要在范围内主动修好再交付。
+
+### 原始问题（存档）
 
 1. **往日经文入口**：(推荐) 日期本身可以点，「2026年12月4日 ›」；/ 操作栏加第 5 个图标（360dp 会更挤，出处更容易被挤到单独一行）；/ 在图片横幅右下角放一个半透明的小文字链接「往日 ›」。
 2. **静夜主题下的卡片**：(推荐) 跟随主题，新增 daily paper 色板；/ 所有主题都固定用浅纸色（和分享图一致，但夜间会很亮）。

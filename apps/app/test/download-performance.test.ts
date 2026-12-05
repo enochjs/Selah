@@ -231,3 +231,89 @@ it("exposes a checkpoint write failure and retries dirty assets without download
       .mock.calls.filter(([asset]) => asset.path === chapter.files[0].path),
   ).toHaveLength(1);
 });
+
+it("ignores repeated identical network events without rewriting queued chapters", async () => {
+  vi.useFakeTimers();
+  const { manager, port, changed } = setup();
+  const chapters: OfflineChapter[] = Array.from({ length: 12 }, (_, index) => {
+    const num = index + 1;
+    const sha256 = (index + 1).toString(16).padStart(64, "0");
+    return {
+      key: `genesis:${num}:zh`,
+      bookId: "genesis",
+      chapter: num,
+      locale: "zh",
+      recording: { path: `/api/audio/resources/${sha256}.mp3`, duration: 10, segments: [] },
+      files: [{ path: `/api/audio/resources/${sha256}.mp3`, sha256, size: 100 }],
+    };
+  });
+  vi.mocked(port.download).mockImplementation(async (asset, signal) => {
+    await new Promise<void>((_resolve, reject) =>
+      signal.addEventListener("abort", () => reject(new Error("paused")), {
+        once: true,
+      }),
+    );
+    return { ...asset, uri: asset.path };
+  });
+  await manager.initialize();
+  manager.setNetwork("wifi");
+  await manager.enqueue(createDownloadPlan(chapters, {}, null), true);
+  await vi.advanceTimersByTimeAsync(0);
+
+  const beforeChapters = manager.getSnapshot().chapters;
+  vi.mocked(port.write).mockClear();
+  changed.mockClear();
+
+  // Android ConnectivityManager emits onCapabilitiesChanged repeatedly while staying on Wi-Fi.
+  manager.setNetwork("wifi");
+  manager.setNetwork("wifi");
+  await vi.advanceTimersByTimeAsync(600);
+
+  expect(changed).not.toHaveBeenCalled();
+  expect(port.write).not.toHaveBeenCalled();
+  expect(manager.getSnapshot().chapters).toBe(beforeChapters);
+
+  await manager.pause(chapters.map((item) => item.key));
+});
+
+it("only checkpoints chapters whose status actually changes when resuming another chapter", async () => {
+  vi.useFakeTimers();
+  const { manager, port } = setup();
+  const chapters: OfflineChapter[] = Array.from({ length: 5 }, (_, index) => {
+    const num = index + 1;
+    const sha256 = (index + 100).toString(16).padStart(64, "0");
+    return {
+      key: `exodus:${num}:zh`,
+      bookId: "exodus",
+      chapter: num,
+      locale: "zh",
+      recording: { path: `/api/audio/resources/${sha256}.mp3`, duration: 10, segments: [] },
+      files: [{ path: `/api/audio/resources/${sha256}.mp3`, sha256, size: 100 }],
+    };
+  });
+  vi.mocked(port.download).mockImplementation(async (asset, signal) => {
+    await new Promise<void>((_resolve, reject) =>
+      signal.addEventListener("abort", () => reject(new Error("paused")), {
+        once: true,
+      }),
+    );
+    return { ...asset, uri: asset.path };
+  });
+  await manager.initialize();
+  manager.setNetwork("wifi");
+  await manager.enqueue(createDownloadPlan(chapters, {}, null), true);
+  await vi.advanceTimersByTimeAsync(0);
+  await manager.pause([chapters[4].key]);
+
+  const queuedRef = manager.getSnapshot().chapters[chapters[2].key];
+  vi.mocked(port.write).mockClear();
+  await manager.resume([chapters[4].key]);
+
+  expect(manager.getSnapshot().chapters[chapters[2].key]).toBe(queuedRef);
+  const writtenChapters = vi
+    .mocked(port.write)
+    .mock.calls.flatMap(([, changes]) => changes?.chapters ?? []);
+  expect(writtenChapters).toEqual([chapters[4].key]);
+
+  await manager.pause(chapters.map((item) => item.key));
+});
