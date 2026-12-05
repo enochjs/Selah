@@ -1,6 +1,7 @@
 import type { AudioTrack, Locale, CustomSong } from "../../domain/models";
 import { bibleRepository } from "../../data/bible-repository";
 import { getChapterRecording } from "../../data/audio-repository";
+import { hymnArtwork } from "../../data/hymn-artwork";
 import { resourceUrl } from "../../config/resources";
 import { images } from "../../shared/theme";
 import { recordingAudioItems } from "../../domain/scripture-audio";
@@ -115,7 +116,7 @@ export function hymns(
         ? assets[item.id]
         : {
             source: { uri: resourceUrl(item.audioPath)! },
-            artwork: images.morning,
+            artwork: hymnArtwork(item.id) ?? images.morning,
           }),
     }));
 }

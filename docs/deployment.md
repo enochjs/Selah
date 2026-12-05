@@ -1,5 +1,15 @@
 # 服务端部署
 
+## 2026-12-05 Android 1.1.11 公开更新
+
+Android 体验版 **1.1.11 / 构建 15** 于北京时间 **20:52:03** 发布。基于主干 `ae6e99f` 与当前本地工作区改动构建（包含 64 kbps 分发目录字段支持、`chapter-audio.json` / `resource-manifest.json` 重发布及 `app.json` 版本号调整）：在保留全部 1,189 章王涛峰 112 kbps 立体声原版 MP3 本地电脑备份（`storage/圣经音频原版备份/和合本-王涛峰-112kbps原版/`，4.082 GB，含 `SHA256SUMS.txt` 与 `manifest.json`）的同时，将线上分发的中文《和合本》1,189 章整章音频统一转码为 **64 kbps 单声道 / 44.1 kHz MP3**（去除内嵌封面图，单声道 64 kbps 对纯人声朗读等效于立体声 128 kbps，最大时长偏差 9.57 ms），中文整部圣经离线下载体积由 **4.082 GB 降至 2.253 GB**（节省约 1.83 GB），原 1,186 章声学边界逐节播放与循环、英文 NIV（1.013 GB）及原版对齐溯源（`mediaSha256` / `originalPath`）全部保持不变。[官网下载区](https://www.enochjs.top/#download)
+
+Android 7.0+ arm64 安装包为 `storage/builds/public-release-20261205-1.1.11/Selah-1.1.11-build15-arm64.apk`，大小 133,301,440 字节，SHA-256 为 `c18db7bfa714a0e1b7d5e128f4bc747fcf1882f3d4bdcee4bd9af327c489e8b0`。签名与 1.1.10 一致（证书 SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`），更新级别为普通，最低支持构建号为 1。
+
+服务端保留既有生产镜像 `selah-server:admin-video-lessons-20261123` 未替换；将 1,189 个 64 kbps 中文整章 MP3（2,418,727,077 字节）同步至生产媒体目录并全量校验 SHA-256，备份旧目录至 `/home/linkmore/workspace/selah/storage/builds/zh-wangtaofeng-64k-20261205/before-publish/` 后原子更新 `chapter-audio.json` 与 `resource-manifest.json` 并平滑重启恢复健康。安装包发布先在隔离状态预演通过，再以单写入进程经版本服务完成上传、草稿保存与发布（release ID `release-fad29cda-86dc-46f0-9e1b-357ae97e13b8`）。版本目录 revision 从 22 增至 24，两份发布备份（`releases-22-1796475123858.json`、`releases-23-1796475123959.json`）与三条 `ssh:linkmore` 审计记录已回读，生产服务恢复健康；确认线上 64 kbps 全部生效后，已安全清理生产端 1,189 个不再被引用的旧 112 kbps 中文整章文件（释放约 4.082 GB 空间，保留所有 64 kbps 中文文件、经节切片、英文 NIV 及旧兼容音频）。
+
+完整 `npm run verify`（TypeScript、ESLint 0 errors、App 全量测试、Server 117 通过、Content 46 通过、Python 434 通过 / 21 跳过、`check:content` 61,996 经节音频通过）、Server 构建、App Web 导出与 Android Release 构建均通过。公网构建 0、13、14 收到构建 15，构建 15、16 返回无更新；公网 `/api/audio/download-manifest?mode=chapter` 确认中文总量 2,418,727,077 字节（2.253 GB）、英文 1,087,929,504 字节（1.013 GB），样章 HEAD 200 / Range 206 / ETag 304 / 全量 SHA-256 通过；公网完整 HTTPS 下载 APK 字节数（133,301,440）与 SHA-256 与本地一致，HEAD 200、Range 206、ETag 304、无效范围 416、上一版 1.1.10 下载 HEAD 200、官网 200 及匿名管理鉴权 401 均已核验。本次发布时刻无已连接 Android 真机，真机端 App 内自更新升级与 64 kbps 离线整本下载显示及试听待用户在设备验收。原始日志与回读保存在 `storage/builds/public-release-20261205-1.1.11/`。
+
 ## 2026-12-04 Android 1.1.10 公开更新
 
 Android 体验版 **1.1.10 / 构建 14** 于北京时间 **20:37:21** 发布。基于主干 `5e90b0a` 与当前本地工作区改动构建（包含王涛峰中文和合本全库音频索引、音源元数据更新及 `app.json` 版本号调整）：将中文《和合本》圣经朗读音源由旧 WordProject（22.05 kHz 单声道 24 kbps）全面升级为**王涛峰（磐石有声事工）原版普通话纯人声录音**（44.1 kHz 立体声 / 112 kbps，纽约丰收灵粮堂官网 1,187 章 + 恩典材料同版补齐《哈该书》2 章，总计 66 卷 / 1,189 章 / 83.96 小时）；在远端 `gitlab.internal`（严格限制 50% CPU）完成 Whisper + WhisperX 声学边界对齐与多轮收口，最终中文 **1,183 章完整通过 + 3 章确认未朗读经节部分通过 = 1,186 / 1,189 章（99.75%）** 支持精准逐节播放与循环，仅 3 章（`2-samuel:13:zh`、`acts:13:zh`、`deuteronomy:14:zh`）保留整章高清播放；英文 NIV 1,189 章及旧 WordProject 兼容音频文件全部原样保留。[官网下载区](https://www.enochjs.top/#download)
