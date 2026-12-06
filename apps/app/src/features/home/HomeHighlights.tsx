@@ -58,7 +58,13 @@ export function HomeWorship() {
         >
           <Image
             source={featuredHymn.artwork}
-            style={{ width: 52, height: 52, borderRadius: 10 }}
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: c.border,
+            }}
           />
           <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <HomeCardTitle>{featuredHymn.title}</HomeCardTitle>

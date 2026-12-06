@@ -417,7 +417,7 @@ export function AudioProvider({ children }: PropsWithChildren) {
     setAudioModeAsync({
       playsInSilentMode: true,
       shouldPlayInBackground: true,
-      interruptionMode: "doNotMix",
+      interruptionMode: "doNotMixPersistent",
     }).catch(() => notify("音频初始化失败 / Audio initialization failed"));
     const subscription = player.addListener("playbackStatusUpdate", (s) => {
       const mapped = playback.status(s);
@@ -538,6 +538,11 @@ export function AudioProvider({ children }: PropsWithChildren) {
     if (heardHymn) rememberHymn(heardHymn);
   }, [heardHymn, rememberHymn]);
   const lockScreenMetadata = useRef<AudioMetadata | null>(null);
+  const lockScreenState = useRef<{ active: boolean; showNextTrack: boolean }>({
+    active: false,
+    showNextTrack: false,
+  });
+  const resolvedArtwork = useRef<{ source: unknown; url: string } | null>(null);
   const lyrics = useMemo(
     () => parseLyrics(track?.kind === "hymn" ? track.lyrics : undefined),
     [track?.kind, track?.lyrics],
@@ -556,10 +561,16 @@ export function AudioProvider({ children }: PropsWithChildren) {
     if (Platform.OS === "web") return;
     if (!track) {
       lockScreenMetadata.current = null;
+      lockScreenState.current = { active: false, showNextTrack: false };
       player.setActiveForLockScreen(false);
       return;
     }
-    const metadata = {
+    const artworkSource = track.artwork ?? require("../../../assets/icon.png");
+    const cachedArtworkUrl =
+      resolvedArtwork.current?.source === artworkSource
+        ? resolvedArtwork.current.url
+        : undefined;
+    const metadata: AudioMetadata = {
       title: track.title,
       artist: "Selah · 息语",
       albumTitle:
@@ -568,15 +579,25 @@ export function AudioProvider({ children }: PropsWithChildren) {
           : track.locale === "en"
             ? englishVersion
             : "和合本",
+      ...(cachedArtworkUrl ? { artworkUrl: cachedArtworkUrl } : {}),
     };
     lockScreenMetadata.current = metadata;
-    player.setActiveForLockScreen(true, metadata, {
-      showNextTrack: hasNext,
-      showPreviousTrack: true,
-    });
+    const optionsChanged =
+      !lockScreenState.current.active ||
+      lockScreenState.current.showNextTrack !== hasNext;
+    lockScreenState.current = { active: true, showNextTrack: hasNext };
+    if (optionsChanged) {
+      player.setActiveForLockScreen(true, metadata, {
+        showNextTrack: hasNext,
+        showPreviousTrack: true,
+      });
+    } else {
+      player.updateLockScreenMetadata(metadata);
+    }
+    if (cachedArtworkUrl) return;
     let current = true;
     // Native media controls need a readable file URL, not Metro's asset ID.
-    void Asset.loadAsync(track.artwork ?? require("../../../assets/icon.png"))
+    void Asset.loadAsync(artworkSource)
       .then(async ([asset]) => {
         if (!asset) return;
         // Release builds resolve Android images to drawable names. Asset.loadAsync
@@ -586,10 +607,14 @@ export function AudioProvider({ children }: PropsWithChildren) {
         const artwork = uri.includes(":")
           ? asset
           : await Asset.fromURI(uri).downloadAsync();
+        const artworkUrl = artwork.localUri ?? artwork.uri;
+        if (artworkUrl) {
+          resolvedArtwork.current = { source: artworkSource, url: artworkUrl };
+        }
         if (current && lockScreenMetadata.current) {
           lockScreenMetadata.current = {
             ...lockScreenMetadata.current,
-            artworkUrl: artwork.localUri ?? artwork.uri,
+            artworkUrl,
           };
           player.updateLockScreenMetadata(lockScreenMetadata.current);
         }

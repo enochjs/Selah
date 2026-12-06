@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   stop: vi.fn(),
   remove: vi.fn(),
   source: undefined as unknown,
+  styles: [] as Record<string, unknown>[],
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof React>()),
@@ -40,7 +41,11 @@ vi.mock("react", async (original) => ({
       });
   },
 }));
-function container({ children }: PropsWithChildren) {
+function container({
+  children,
+  style,
+}: PropsWithChildren<{ style?: Record<string, unknown> }>) {
+  if (style) h.styles.push(style);
   return React.createElement("div", null, children);
 }
 vi.mock("react-native", () => ({
@@ -89,7 +94,14 @@ vi.mock("react-native", () => ({
     },
   },
 }));
-vi.mock("../src/shared/theme", () => ({ colors: {} }));
+vi.mock("../src/shared/theme", () => ({
+  colors: {
+    text: "#111111",
+    surface: "#FFFFFF",
+    border: "#E0DDD4",
+  },
+}));
+import { resolveTheme } from "../src/shared/theme-palettes";
 import { RecordArtwork } from "../src/features/audio/RecordArtwork";
 function render(playing = true) {
   h.cursor = 0;
@@ -113,6 +125,7 @@ beforeEach(() => {
   h.effects = [];
   h.phase = 0;
   h.reducedMotion = false;
+  h.styles = [];
   vi.clearAllMocks();
 });
 
@@ -173,4 +186,21 @@ it("never starts the decoration when reduced motion is already enabled", async (
   h.reducedMotion = true;
   await mount();
   expect(h.timing).not.toHaveBeenCalled();
+});
+
+it("uses a light bordered ring and spindle hole instead of dark c.text framing", async () => {
+  await mount(false);
+  const olive = resolveTheme("olive", "light").colors;
+  expect(h.styles.length).toBeGreaterThanOrEqual(2);
+  const outer = h.styles[0];
+  const centerHole = h.styles[1];
+  expect(outer.backgroundColor).toBe(olive.surface);
+  expect(outer.borderColor).toBe(olive.border);
+  expect(outer.borderWidth).toBe(1);
+  expect(outer.backgroundColor).not.toBe(olive.text);
+  expect(centerHole.backgroundColor).toBe(olive.surface);
+  expect(centerHole.borderColor).toBe(olive.border);
+  expect(centerHole.borderWidth).toBe(1);
+  expect(centerHole.width).toBe(6);
+  expect(centerHole.height).toBe(6);
 });

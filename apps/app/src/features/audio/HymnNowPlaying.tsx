@@ -75,7 +75,13 @@ export function HymnNowPlaying({
           <Image
             source={track.artwork ?? images.morning}
             accessibilityIgnoresInvertColors
-            style={{ width: 42, height: 48, borderRadius: 10 }}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: c.border,
+            }}
           />
         )}
         <View style={{ flex: 1, gap: 5 }}>
@@ -143,6 +149,8 @@ export function HymnNowPlaying({
                 width: artworkSize,
                 height: artworkSize,
                 borderRadius: 20,
+                borderWidth: 1,
+                borderColor: c.border,
                 flexShrink: 1,
               }}
             />

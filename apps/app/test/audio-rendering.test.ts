@@ -11,6 +11,7 @@ const harness = vi.hoisted(() => ({
   cleanups: [] as (void | (() => void))[],
   platform: { OS: "web" },
   loadArtwork: vi.fn(),
+  setAudioModeAsync: vi.fn(async () => {}),
   listener: undefined as ((status: PlaybackStatus) => void) | undefined,
   appStateListener: undefined as ((state: string) => void) | undefined,
   states: [] as unknown[],
@@ -124,7 +125,7 @@ vi.mock("expo-asset", () => ({
 vi.mock("expo-audio", () => ({
   useAudioPlayer: () => harness.player,
   useAudioPlayerStatus: () => harness.status,
-  setAudioModeAsync: async () => {},
+  setAudioModeAsync: harness.setAudioModeAsync,
 }));
 vi.mock("../src/state/app-store", () => ({
   flushAppStorage: harness.flushAppStorage,
@@ -538,11 +539,19 @@ it("does not let an older cover replace the current track's metadata", async () 
   audio.playQueue([{ ...verse, id: "next", title: "Psalm 25:3", artwork: 2 }]);
   value();
   await vi.waitFor(() =>
-    expect(harness.player.updateLockScreenMetadata).toHaveBeenCalledOnce(),
+    expect(harness.player.updateLockScreenMetadata).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: "Psalm 25:3",
+        artworkUrl: "file:///cache/morning.jpg",
+      }),
+    ),
   );
+  const updates = harness.player.updateLockScreenMetadata.mock.calls.length;
   finishOldCover([{ localUri: "file:///cache/old.jpg", uri: "" }]);
   await Promise.resolve();
-  expect(harness.player.updateLockScreenMetadata).toHaveBeenCalledOnce();
+  expect(harness.player.updateLockScreenMetadata).toHaveBeenCalledTimes(
+    updates,
+  );
   expect(harness.player.updateLockScreenMetadata.mock.lastCall?.[0].title).toBe(
     "Psalm 25:3",
   );
@@ -838,4 +847,72 @@ it("resets saved position to zero when the final hymn finishes naturally", async
     expect.objectContaining({ id: "final-hymn", position: 0, duration: 100 }),
   );
   expect(harness.flushAppStorage).toHaveBeenCalledOnce();
+});
+
+it("configures persistent exclusive audio focus for continuous playback", () => {
+  value();
+  expect(harness.setAudioModeAsync).toHaveBeenCalledWith({
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: "doNotMixPersistent",
+  });
+});
+
+it("updates lock-screen metadata across verses without reactivating the session or reloading shared artwork", async () => {
+  harness.platform.OS = "android";
+  const chapterVerses: AudioTrack[] = [1, 2, 3].map((number) => ({
+    ...verse,
+    id: `psalms-27-${number}`,
+    title: `Psalms 27:${number}`,
+    verse: number,
+    startTime: (number - 1) * 10,
+    endTime: number * 10,
+    duration: 10,
+  }));
+  value().playQueue(chapterVerses, 0);
+  await vi.waitFor(() => expect(harness.player.play).toHaveBeenCalledOnce());
+  value();
+  await vi.waitFor(() =>
+    expect(harness.player.updateLockScreenMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Psalms 27:1",
+        artworkUrl: "file:///cache/morning.jpg",
+      }),
+    ),
+  );
+  const activations = harness.player.setActiveForLockScreen.mock.calls.length;
+  expect(harness.player.setActiveForLockScreen).toHaveBeenLastCalledWith(
+    true,
+    expect.objectContaining({ title: "Psalms 27:1" }),
+    { showNextTrack: true, showPreviousTrack: true },
+  );
+  expect(harness.loadArtwork).toHaveBeenCalledTimes(1);
+
+  // Advancing from verse 1 -> verse 2 keeps hasNext=true and reuses the chapter cover.
+  status({ playing: true, currentTime: 10.2 });
+  expect(harness.player.setActiveForLockScreen).toHaveBeenCalledTimes(
+    activations,
+  );
+  expect(harness.loadArtwork).toHaveBeenCalledTimes(1);
+  expect(harness.player.updateLockScreenMetadata).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: "Psalms 27:2",
+      artworkUrl: "file:///cache/morning.jpg",
+    }),
+  );
+
+  // Advancing to the last verse flips hasNext=false, reusing the cached cover without reloading.
+  status({ playing: true, currentTime: 20.2 });
+  expect(harness.player.setActiveForLockScreen).toHaveBeenCalledTimes(
+    activations + 1,
+  );
+  expect(harness.player.setActiveForLockScreen).toHaveBeenLastCalledWith(
+    true,
+    expect.objectContaining({
+      title: "Psalms 27:3",
+      artworkUrl: "file:///cache/morning.jpg",
+    }),
+    { showNextTrack: false, showPreviousTrack: true },
+  );
+  expect(harness.loadArtwork).toHaveBeenCalledTimes(1);
 });

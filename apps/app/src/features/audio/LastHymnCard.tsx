@@ -164,7 +164,14 @@ export function LastHymnCard({
       <Image
         source={artwork}
         accessibilityIgnoresInvertColors
-        style={{ width: 48, height: 48, borderRadius: 12, flexShrink: 0 }}
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: c.border,
+          flexShrink: 0,
+        }}
       />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View

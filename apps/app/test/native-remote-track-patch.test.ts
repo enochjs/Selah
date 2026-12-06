@@ -111,3 +111,32 @@ it("preserves logical track commands when ExoPlayer reports new available comman
     "listener.onAvailableCommandsChanged(this@MetadataInjectingPlayer.availableCommands)",
   );
 });
+
+it("reuses the active Android MediaSession in place and blocks external system stops", () => {
+  const service = readFileSync(
+    join(root, android, "service/AudioControlsService.kt"),
+    "utf8",
+  );
+  expect(service).toContain("existingSession.setPlayer(sessionPlayer)");
+  expect(service).toContain("existingSession.setAvailableCommands(");
+  expect(service).toContain(".remove(Player.COMMAND_STOP)");
+  expect(service).toContain("notificationUpdateJob?.cancel()");
+
+  const forwarding = readFileSync(
+    join(root, android, "PlayRequestingPlayer.kt"),
+    "utf8",
+  );
+  expect(forwarding).toContain("remove(Player.COMMAND_STOP)");
+  expect(forwarding).toContain("override fun stop()");
+});
+
+it("keeps Android ExoPlayer awake across background transitions with media audio focus", () => {
+  const player = readFileSync(join(root, android, "AudioPlayer.kt"), "utf8");
+  expect(player).toContain(".setUsage(C.USAGE_MEDIA)");
+  expect(player).toContain(".setWakeMode(C.WAKE_MODE_NETWORK)");
+
+  const module = readFileSync(join(root, android, "AudioModule.kt"), "utf8");
+  expect(module).toContain(".setUsage(AudioAttributes.USAGE_MEDIA)");
+  expect(module).toContain("if (playable.isPlaying || playable.hasActivePlaybackIntent())");
+  expect(module).toContain(".retryOnConnectionFailure(true)");
+});

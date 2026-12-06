@@ -1,6 +1,10 @@
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
-import morningStarCover from "../assets/daily-artwork/wm1800340.jpg";
+import morningStarCover from "../assets/hymn-artwork/morning-star.jpg";
+import { hymnArtworkById } from "../src/data/hymn-artwork";
 import coverAssignments from "../src/data/hymn-cover-assignments.json";
 import { hymns } from "../src/features/audio/catalog";
 
@@ -67,8 +71,37 @@ it("gives the two published recordings of 安静 separate, deliberately selected
 
 it("resolves every curated cover to a bundled image through the playback catalog", () => {
   const ids = Object.keys(coverAssignments);
+  expect(ids).toHaveLength(126);
   const tracks = tracksFor(ids.map((id) => ({ ...recording, id })));
 
   expect(tracks.map((track) => track.id)).toEqual(ids);
-  expect(tracks.filter((track) => !track.artwork || track.artwork === 1)).toEqual([]);
+  expect(
+    tracks.filter((track) => !track.artwork || track.artwork === 1),
+  ).toEqual([]);
+});
+
+it("uses all 12 dedicated luminous hymn covers evenly without depending on daily-verse artwork or playlist covers", () => {
+  expect(hymnArtworkById.size).toBe(12);
+
+  const counts = new Map<string, number>();
+  for (const artworkId of Object.values(coverAssignments)) {
+    expect(hymnArtworkById.has(artworkId)).toBe(true);
+    counts.set(artworkId, (counts.get(artworkId) ?? 0) + 1);
+  }
+  expect(counts.size).toBe(12);
+  for (const count of counts.values()) {
+    expect(count).toBeGreaterThanOrEqual(4);
+    expect(count).toBeLessThanOrEqual(20);
+  }
+
+  const hymnArtworkSource = fs.readFileSync(
+    path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../src/data/hymn-artwork.ts",
+    ),
+    "utf8",
+  );
+  expect(hymnArtworkSource).not.toContain("daily-verse-artwork-assets");
+  expect(hymnArtworkSource).not.toContain("daily-artwork");
+  expect(hymnArtworkSource).not.toContain("playlist-covers");
 });

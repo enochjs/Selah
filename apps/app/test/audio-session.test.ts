@@ -833,3 +833,38 @@ it("uses an engine stop boundary, then loops only the current verse without resu
   expect(port.play).toHaveBeenCalledTimes(playCount);
   expect(session.isPlaying).toBe(false);
 });
+
+it("continues to the next chapter when EOF arrives with a lagging or reset clock before the last verse", async () => {
+  const { port, changed, error } = harness();
+  const nextChapter: AudioTrack[] = [
+    {
+      ...first,
+      id: "john-2-1",
+      title: "John 2:1",
+      bookId: "john",
+      chapter: 2,
+      verse: 1,
+      locale: "en",
+      source: { uri: "https://example.test/John2.mp3" },
+    },
+  ];
+  const continueQueue = vi.fn(() => nextChapter);
+  const session = new AudioSession(port, changed, error, undefined, continueQueue);
+  const chapterOne = threeVerses.map((item, index) => ({
+    ...item,
+    bookId: "john",
+    chapter: 1,
+    verse: index + 1,
+    locale: "en" as const,
+  }));
+  await session.playQueue(chapterOne, 0);
+  await session.onStatus({
+    currentTime: 0,
+    playing: false,
+    didJustFinish: true,
+  });
+  expect(continueQueue).toHaveBeenCalledOnce();
+  expect(session.track?.id).toBe("john-2-1");
+  expect(port.replace).toHaveBeenLastCalledWith(nextChapter[0].source);
+  expect(port.play).toHaveBeenCalledTimes(2);
+});

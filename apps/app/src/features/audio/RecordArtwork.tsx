@@ -86,7 +86,9 @@ export function RecordArtwork({
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: c.text,
+        backgroundColor: c.surface,
+        borderWidth: 1,
+        borderColor: c.border,
         padding: ringWidth,
         alignItems: "center",
         justifyContent: "center",
@@ -104,20 +106,20 @@ export function RecordArtwork({
         source={source}
         accessibilityIgnoresInvertColors
         style={{
-          width: size - ringWidth * 2,
-          height: size - ringWidth * 2,
+          width: size - ringWidth * 2 - 2,
+          height: size - ringWidth * 2 - 2,
           borderRadius: size / 2,
         }}
       />
       <View
         style={{
           position: "absolute",
-          width: 7,
-          height: 7,
-          borderRadius: 4,
+          width: 6,
+          height: 6,
+          borderRadius: 3,
           backgroundColor: c.surface,
-          borderWidth: 2,
-          borderColor: c.text,
+          borderWidth: 1,
+          borderColor: c.border,
         }}
       />
     </Animated.View>

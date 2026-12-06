@@ -452,8 +452,9 @@ export class AudioSession {
         track.endTime === undefined ||
         following.startTime === undefined ||
         sourceKey(following.source) !== this.logicalSource ||
-        status.currentTime <
-          Math.max(track.endTime, following.startTime) - 0.015
+        (!status.didJustFinish &&
+          status.currentTime <
+            Math.max(track.endTime, following.startTime) - 0.015)
       )
         break;
       this.index++;
