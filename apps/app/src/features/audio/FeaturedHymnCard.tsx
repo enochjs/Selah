@@ -101,6 +101,9 @@ export function FeaturedHymnCard({
               : audio.playQueue(
                   queue,
                   queue.findIndex((item) => item.id === track.id),
+                  undefined,
+                  undefined,
+                  { kind: "catalog" },
                 )
           }
           style={{

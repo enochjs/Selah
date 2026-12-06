@@ -16,6 +16,7 @@ import { useAudio } from "./AudioProvider";
 import { CurrentLyric } from "./CurrentLyric";
 import { RecordArtwork } from "./RecordArtwork";
 import { AudioControlsDialog } from "./AudioControlsDialog";
+import { useHymnSourceTarget } from "./music-source";
 import { HymnRepeatButton } from "./HymnRepeatControl";
 import { compactPlayerLayout } from "./compact-player-layout";
 import { router } from "expo-router";
@@ -40,7 +41,20 @@ export function PlayerBar() {
     "settings" | "queue" | null
   >(null);
   const track = audio.track;
+  const sourceTarget = useHymnSourceTarget(
+    audio.queueSource,
+    track?.kind === "hymn" ? track.id : null,
+  );
   if (track?.kind !== "hymn") return null;
+  const openSource = sourceTarget
+    ? () => {
+        if (typeof router.navigate === "function") {
+          router.navigate(sourceTarget.route);
+        } else {
+          router.push(sourceTarget.route);
+        }
+      }
+    : undefined;
   const saved = favorites.some((hymn) => hymn.id === track.id);
   const platformHymn = saved || hymns.some((hymn) => hymn.id === track.id);
   return (
@@ -389,6 +403,8 @@ export function PlayerBar() {
         visible={controlsSection === "settings" || controlsSection === "queue"}
         initialSection={controlsSection === "queue" ? "queue" : "settings"}
         onClose={() => setControlsSection(null)}
+        sourceTitle={sourceTarget?.title}
+        onOpenSource={openSource}
       />
     </>
   );

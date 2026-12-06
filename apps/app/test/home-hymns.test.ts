@@ -205,7 +205,13 @@ it("shows and plays the first enabled hymn using its current title and descripti
   );
   expect(action).toBeDefined();
   action!.onPress();
-  expect(harness.playQueue).toHaveBeenCalledWith(harness.tracks, 0);
+  expect(harness.playQueue).toHaveBeenCalledWith(
+    harness.tracks,
+    0,
+    undefined,
+    undefined,
+    { kind: "catalog" },
+  );
 });
 it("reflects playback of the featured song and pauses it from the home card", () => {
   const song: AudioTrack = {

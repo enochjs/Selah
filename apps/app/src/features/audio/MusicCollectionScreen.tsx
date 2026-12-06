@@ -1,5 +1,10 @@
-import React, { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, View, useWindowDimensions } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import {
   Pause,
   PencilLine,
@@ -8,7 +13,12 @@ import {
   Search,
   Trash2,
 } from "lucide-react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
+import {
+  isSameHymnPlaybackSource,
+  type HymnPlaybackSource,
+  type HymnReference,
+} from "../../domain/music-library";
 import { useI18n } from "../../shared/i18n";
 import { useAppStore } from "../../state/app-store";
 import { useTheme } from "../../shared/theme-context";
@@ -22,6 +32,7 @@ import { HymnList } from "./HymnList";
 import { PlaybackButton } from "./PlaybackButton";
 import { useCloudPlaylists } from "./useCloudPlaylists";
 import { useHymnCatalog } from "./useHymns";
+import { useRememberMusicRoute } from "./music-source";
 import {
   goBackToMusic,
   libraryGutter,
@@ -36,13 +47,26 @@ import {
 export function MusicCollectionScreen({
   kind,
   id,
+  focusId,
 }: {
   kind?: string;
   id?: string;
+  focusId?: string;
 }) {
   const { width, fontScale = 1 } = useWindowDimensions();
   const { bi, locale } = useI18n();
   const { colors: c } = useTheme();
+  const rememberedRoute = useMemo<Href | null>(
+    () =>
+      kind
+        ? {
+            pathname: "/music/collection",
+            params: { kind, ...(id ? { id } : {}) },
+          }
+        : null,
+    [kind, id],
+  );
+  useRememberMusicRoute(rememberedRoute);
   const { tracks, status, refresh } = useHymnCatalog(locale);
   const cloud = useCloudPlaylists(kind === "cloud");
   const favorites = useAppStore((s) => s.favoriteHymns);
@@ -84,10 +108,28 @@ export function MusicCollectionScreen({
     () => songs.flatMap(({ id: songId }) => byId.get(songId) ?? []),
     [songs, byId],
   );
+  const playbackSource = useMemo<HymnPlaybackSource | undefined>(() => {
+    if (kind === "personal" && personal) {
+      return { kind: "personal", id: personal.id, title: personal.name };
+    }
+    if (kind === "cloud" && platform) {
+      return {
+        kind: "cloud",
+        id: platform.id,
+        title: locale === "zh" ? platform.titleZh : platform.titleEn,
+      };
+    }
+    if (kind === "favorites" || kind === "recent" || kind === "catalog") {
+      return { kind };
+    }
+    return undefined;
+  }, [kind, personal, platform, locale]);
   const activeQueue =
     queue.length > 0 &&
-    audio.queue.length === queue.length &&
-    queue.every((item, index) => item.id === audio.queue[index].id);
+    ((playbackSource !== undefined &&
+      isSameHymnPlaybackSource(audio.queueSource, playbackSource)) ||
+      (audio.queue.length === queue.length &&
+        queue.every((item, index) => item.id === audio.queue[index].id)));
   const pausing = activeQueue && audio.playing;
   const playbackLabel = activeQueue
     ? pausing
@@ -96,7 +138,9 @@ export function MusicCollectionScreen({
     : bi("播放全部", "Play all");
   const playbackIcon = pausing ? Pause : Play;
   const playback = () =>
-    activeQueue ? audio.toggle() : audio.playQueue(queue);
+    activeQueue
+      ? audio.toggle()
+      : audio.playQueue(queue, 0, undefined, undefined, playbackSource);
   const scriptureControl = width < 900 && audio.track?.kind === "scripture";
   const title =
     personal?.name ??
@@ -142,6 +186,8 @@ export function MusicCollectionScreen({
     );
   const batch = useHymnBatchDownload(queue, title);
   const selectingDownloads = batch.selected !== null;
+  const listRef = useRef<FlatList<HymnReference>>(null);
+  const scrolledFocusRef = useRef<string | null>(null);
   const visibleSongs = useMemo(
     () =>
       selectingDownloads
@@ -149,6 +195,25 @@ export function MusicCollectionScreen({
         : songs,
     [selectingDownloads, songs, batch.eligible],
   );
+  useEffect(() => {
+    if (!focusId || selectingDownloads || !visibleSongs.length) return;
+    if (scrolledFocusRef.current === focusId) return;
+    const targetIndex = visibleSongs.findIndex((song) => song.id === focusId);
+    if (targetIndex < 0) return;
+    scrolledFocusRef.current = focusId;
+    const frame = requestAnimationFrame(() => {
+      try {
+        listRef.current?.scrollToIndex?.({
+          index: targetIndex,
+          viewPosition: 0.3,
+          animated: false,
+        });
+      } catch {
+        // Ignore out-of-range scroll failures before layout measurement.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusId, selectingDownloads, visibleSongs]);
   const downloadSelection = useMemo(
     () =>
       batch.selected
@@ -245,6 +310,9 @@ export function MusicCollectionScreen({
         hideFavorite
         catalog={tracks}
         hymns={visibleSongs}
+        playbackSource={playbackSource}
+        focusedId={focusId}
+        listRef={listRef}
         downloadSelection={downloadSelection}
         onAdd={handleAdd}
         onMore={handleMore}

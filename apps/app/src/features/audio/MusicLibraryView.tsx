@@ -1,6 +1,7 @@
 import React, { type PropsWithChildren, type ReactNode } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import {
+  AudioLines,
   ChevronLeft,
   ChevronRight,
   type LucideIcon,
@@ -121,12 +122,16 @@ export function MusicLibraryRow({
   label,
   detail,
   icon: Icon,
+  active,
+  playing,
   onPress,
 }: {
   title: string;
   label?: string;
   detail?: string;
   icon: LucideIcon;
+  active?: boolean;
+  playing?: boolean;
   onPress: () => void;
 }) {
   const { colors: c } = useTheme();
@@ -134,6 +139,7 @@ export function MusicLibraryRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={active ? { selected: true } : undefined}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: 56,
@@ -159,11 +165,38 @@ export function MusicLibraryRow({
       >
         <Icon size={19} strokeWidth={1.6} color={c.primaryStrong} />
       </View>
-      <Txt style={{ flex: 1, minWidth: 0, fontSize: 16 }} numberOfLines={2}>
+      <Txt
+        style={{
+          flex: 1,
+          minWidth: 0,
+          fontSize: 16,
+          color: active ? c.primaryStrong : undefined,
+          fontFamily: active ? fonts.medium : undefined,
+        }}
+        numberOfLines={2}
+      >
         {title}
       </Txt>
+      {active && (
+        <AudioLines
+          aria-hidden
+          size={14}
+          strokeWidth={playing ? 2.1 : 1.7}
+          color={c.primary}
+        />
+      )}
       {!!detail && (
-        <Txt style={{ fontSize: 13, color: c.textMuted }}>{detail}</Txt>
+        <Txt
+          numberOfLines={1}
+          style={{
+            fontSize: 13,
+            color: active ? c.primaryStrong : c.textMuted,
+            maxWidth: 140,
+            flexShrink: 1,
+          }}
+        >
+          {detail}
+        </Txt>
       )}
       <ChevronRight aria-hidden size={16} color={c.textMuted} />
     </Pressable>

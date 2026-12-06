@@ -45,7 +45,11 @@ export function HomeWorship() {
                 : bi(`播放${featuredHymn.title}`, `Play ${featuredHymn.title}`)
           }
           onPress={() =>
-            current ? audio.toggle() : audio.playQueue(hymnQueue, 0)
+            current
+              ? audio.toggle()
+              : audio.playQueue(hymnQueue, 0, undefined, undefined, {
+                  kind: "catalog",
+                })
           }
           style={({ hovered, pressed }) => ({
             flexDirection: "row",

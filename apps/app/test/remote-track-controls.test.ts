@@ -46,12 +46,23 @@ vi.mock("react-native", () => ({
   Platform: { OS: "android" },
   AppState: { addEventListener: () => ({ remove() {} }) },
 }));
-vi.mock("expo-asset", () => ({
-  Asset: {
-    loadAsync: (...args: unknown[]) => context.loadArtwork(...args),
-    fromURI: (...args: unknown[]) => context.assetFromUri(...args),
-  },
-}));
+vi.mock("expo-asset", () => {
+  class MockAsset {
+    static loadAsync = (...args: unknown[]) => context.loadArtwork(...args);
+    static fromURI = (...args: unknown[]) => context.assetFromUri(...args);
+    downloadAsync: typeof context.downloadArtwork;
+    constructor(meta: {
+      name: string;
+      type: string;
+      hash?: string | null;
+      uri: string;
+    }) {
+      context.assetFromUri(meta);
+      this.downloadAsync = context.downloadArtwork;
+    }
+  }
+  return { Asset: MockAsset };
+});
 vi.mock("expo-audio", () => ({
   useAudioPlayer: () => context.player,
   useAudioPlayerStatus: () => ({ playing: false }),
@@ -211,9 +222,15 @@ it("clears system controls when the queue is empty", () => {
   expect(context.player.setActiveForLockScreen).toHaveBeenCalledWith(false);
 });
 
-it("gives system media controls a real file for bundled Android drawable artwork", async () => {
+it("gives system media controls a real file for bundled Android drawable artwork and preserves content hash", async () => {
   context.loadArtwork.mockResolvedValue([
-    { uri: "assets_images_morning", localUri: "assets_images_morning" },
+    {
+      name: "sunrise-praise",
+      type: "jpg",
+      hash: "new-content-md5-hash",
+      uri: "assets_hymnartwork_sunrisepraise",
+      localUri: "assets_hymnartwork_sunrisepraise",
+    },
   ]);
   render();
   await vi.waitFor(() =>
@@ -221,7 +238,12 @@ it("gives system media controls a real file for bundled Android drawable artwork
       expect.objectContaining({ artworkUrl: "file:///cache/morning.jpg" }),
     ),
   );
-  expect(context.assetFromUri).toHaveBeenCalledWith("assets_images_morning");
+  expect(context.assetFromUri).toHaveBeenCalledWith({
+    name: "sunrise-praise",
+    type: "jpg",
+    hash: "new-content-md5-hash",
+    uri: "assets_hymnartwork_sunrisepraise",
+  });
 });
 
 it("keeps an already readable artwork URL", async () => {

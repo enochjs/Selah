@@ -14,9 +14,11 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 import { useAppStore } from "../src/state/app-store";
 import {
+  isSameHymnPlaybackSource,
   resolveResumeHymnQueue,
   restoreLastHymnPlayback,
   resumeHymnPosition,
+  sanitizeHymnPlaybackSource,
 } from "../src/domain/music-library";
 import type { AudioTrack } from "../src/domain/models";
 
@@ -271,4 +273,76 @@ it("validates corrupt lastHymnPlayback records, handles near-EOF resume, and res
     index: 1,
   });
   expect(resolveResumeHymnQueue({ id: "missing" }, catalog)).toBeNull();
+});
+
+it("sanitizes, persists, and compares HymnPlaybackSource while staying backward-compatible", async () => {
+  expect(
+    sanitizeHymnPlaybackSource({ kind: "cloud", id: " morning ", title: " 清晨歌单 " }),
+  ).toEqual({ kind: "cloud", id: "morning", title: "清晨歌单" });
+  expect(
+    sanitizeHymnPlaybackSource({ kind: "personal", id: "p-1" }),
+  ).toEqual({ kind: "personal", id: "p-1" });
+  expect(sanitizeHymnPlaybackSource({ kind: "cloud", id: "   " })).toBeUndefined();
+  expect(sanitizeHymnPlaybackSource({ kind: "favorites" })).toEqual({
+    kind: "favorites",
+  });
+  expect(sanitizeHymnPlaybackSource({ kind: "downloads" })).toEqual({
+    kind: "downloads",
+  });
+  expect(sanitizeHymnPlaybackSource({ kind: "unknown" })).toBeUndefined();
+  expect(sanitizeHymnPlaybackSource("bad")).toBeUndefined();
+
+  expect(
+    isSameHymnPlaybackSource(
+      { kind: "cloud", id: "morning", title: "旧标题" },
+      { kind: "cloud", id: "morning", title: "新标题" },
+    ),
+  ).toBe(true);
+  expect(
+    isSameHymnPlaybackSource(
+      { kind: "cloud", id: "morning" },
+      { kind: "personal", id: "morning" },
+    ),
+  ).toBe(false);
+  expect(
+    isSameHymnPlaybackSource({ kind: "catalog" }, { kind: "catalog" }),
+  ).toBe(true);
+  expect(isSameHymnPlaybackSource(null, { kind: "catalog" })).toBe(false);
+
+  // Corrupted source is dropped without losing playback record
+  expect(
+    restoreLastHymnPlayback({
+      id: "a",
+      title: "A",
+      position: 40,
+      updatedAt: 100,
+      source: { kind: "cloud", id: "" },
+    }),
+  ).toEqual({
+    id: "a",
+    title: "A",
+    position: 40,
+    updatedAt: 100,
+  });
+
+  // Persists and rehydrates valid source
+  useAppStore.getState().saveLastHymnPlayback({
+    id: song.id,
+    title: song.title,
+    position: 55,
+    duration: 200,
+    source: { kind: "cloud", id: "morning", title: "清晨歌单" },
+    updatedAt: 900,
+  });
+  const { flushAppStorage } = await import("../src/state/app-store");
+  await flushAppStorage();
+  const serialized = storage.saved.get("selah-library-v1")!;
+  useAppStore.setState(useAppStore.getInitialState(), true);
+  storage.saved.set("selah-library-v1", serialized);
+  await useAppStore.persist.rehydrate();
+  expect(useAppStore.getState().lastHymnPlayback?.source).toEqual({
+    kind: "cloud",
+    id: "morning",
+    title: "清晨歌单",
+  });
 });

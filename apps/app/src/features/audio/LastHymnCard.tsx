@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Image, Pressable, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
-import { Pause, Play } from "lucide-react-native";
+import { ChevronRight, ListMusic, Pause, Play } from "lucide-react-native";
 import type { AudioTrack } from "../../domain/models";
 import {
   resolveResumeHymnQueue,
@@ -17,6 +17,7 @@ import { useAppStore } from "../../state/app-store";
 import { useAudio } from "./AudioProvider";
 import { customTrack } from "./catalog";
 import { audioUri } from "./media-storage";
+import { useHymnSourceTarget } from "./music-source";
 
 export function LastHymnCard({
   tracks,
@@ -44,6 +45,23 @@ export function LastHymnCard({
           updatedAt: recentHymns[0].playedAt,
         }
       : null);
+
+  const isCurrent = !!saved && audio.track?.id === saved.id;
+  const effectiveSource = saved
+    ? isCurrent
+      ? (audio.queueSource ?? saved.source)
+      : saved.source
+    : null;
+  const catalogIds = useMemo(
+    () => new Set(tracks.map((item) => item.id)),
+    [tracks],
+  );
+  const sourceTarget = useHymnSourceTarget(
+    effectiveSource,
+    saved?.id,
+    catalogIds,
+  );
+
   if (!saved) return null;
 
   const track = tracks.find((item) => item.id === saved.id);
@@ -68,7 +86,6 @@ export function LastHymnCard({
       : saved.duration && Number.isFinite(saved.duration) && saved.duration > 0
         ? saved.duration
         : 0;
-  const isCurrent = audio.track?.id === saved.id;
   const isPlaying = isCurrent && audio.playing;
   const displayPosition = resumeHymnPosition(
     saved.position,
@@ -95,7 +112,12 @@ export function LastHymnCard({
           `Continue playing ${title} from ${formatTime(displayPosition)}`,
         )
       : bi(`继续播放 ${title}`, `Continue playing ${title}`);
-  const openPlayerLabel = bi(`打开播放器：${title}`, `Open player: ${title}`);
+  const openBodyLabel = sourceTarget
+    ? bi(
+        `打开歌单：${sourceTarget.title}，定位到 ${title}`,
+        `Open playlist: ${sourceTarget.title}, locate ${title}`,
+      )
+    : bi(`打开播放器：${title}`, `Open player: ${title}`);
   const pauseLabel = bi(`暂停 ${title}`, `Pause ${title}`);
   const showProgress = duration > 0 && (displayPosition > 0 || isCurrent);
   const progressPercent =
@@ -103,12 +125,11 @@ export function LastHymnCard({
       ? Math.max(2, Math.min(100, (displayPosition / duration) * 100))
       : 0;
 
-  async function handleResumeAndOpen() {
-    if (!saved || !playable) return;
+  async function startSavedPlayback(): Promise<boolean> {
+    if (!saved || !playable) return false;
     if (isCurrent) {
       if (!isPlaying) audio.toggle();
-      router.push("/now-playing");
-      return;
+      return true;
     }
     const startPosition = resumeHymnPosition(
       saved.position,
@@ -124,10 +145,11 @@ export function LastHymnCard({
           resolved.index,
           saved.repeat,
           startPosition,
+          saved.source ?? null,
         );
-        router.push("/now-playing");
+        return true;
       }
-      return;
+      return false;
     }
     if (localSong) {
       try {
@@ -145,8 +167,9 @@ export function LastHymnCard({
             resolved.index,
             saved.repeat,
             startPosition,
+            null,
           );
-          router.push("/now-playing");
+          return true;
         }
       } catch {
         notify(
@@ -157,81 +180,30 @@ export function LastHymnCard({
         );
       }
     }
+    return false;
   }
 
-  const infoContent = (
-    <>
-      <Image
-        source={artwork}
-        accessibilityIgnoresInvertColors
-        style={{
-          width: 48,
-          height: 48,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: c.border,
-          flexShrink: 0,
-        }}
-      />
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            flexWrap: "wrap",
-            columnGap: 6,
-            rowGap: 2,
-          }}
-        >
-          <Txt
-            style={{
-              fontSize: typeScale.caption,
-              lineHeight: 17,
-              fontFamily: fonts.medium,
-              color: c.primary,
-            }}
-          >
-            {statusLabel}
-          </Txt>
-          {!!timeLabel && (
-            <Txt
-              style={{
-                fontSize: typeScale.caption,
-                lineHeight: 17,
-                color: c.textMuted,
-                fontVariant: ["tabular-nums"],
-              }}
-            >
-              · {timeLabel}
-            </Txt>
-          )}
-        </View>
-        <Txt
-          numberOfLines={fontScale > 1.3 ? 2 : 1}
-          style={{
-            fontFamily: fonts.medium,
-            fontSize: 16,
-            lineHeight: 22,
-            color: c.text,
-          }}
-        >
-          {title}
-        </Txt>
-        {!!subtitle && (
-          <Txt
-            numberOfLines={1}
-            style={{
-              fontSize: typeScale.caption,
-              lineHeight: 18,
-              color: c.textMuted,
-            }}
-          >
-            {subtitle}
-          </Txt>
-        )}
-      </View>
-    </>
-  );
+  async function handleOpenBody() {
+    if (sourceTarget) {
+      router.push(sourceTarget.route);
+      return;
+    }
+    if (isCurrent) {
+      router.push("/now-playing");
+      return;
+    }
+    if (await startSavedPlayback()) {
+      router.push("/now-playing");
+    }
+  }
+
+  async function handleTogglePlayInPlace() {
+    if (isPlaying) {
+      audio.toggle();
+      return;
+    }
+    await startSavedPlayback();
+  }
 
   const progressBar = showProgress ? (
     <View
@@ -255,122 +227,186 @@ export function LastHymnCard({
     </View>
   ) : null;
 
-  if (isPlaying) {
-    return (
-      <View
-        style={{
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: c.border,
-          backgroundColor: c.surface,
-          paddingHorizontal: 14,
-          paddingVertical: 14,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={openPlayerLabel}
-            onPress={() => router.push("/now-playing")}
-            style={({ pressed }) => ({
-              flex: 1,
-              minWidth: 0,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              opacity: pressed ? 0.72 : 1,
-            })}
-          >
-            {infoContent}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={pauseLabel}
-            onPress={audio.toggle}
-            style={({ pressed }) => ({
-              width: 44,
-              height: 44,
-              marginRight: -2,
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-              opacity: pressed ? 0.72 : 1,
-            })}
-          >
-            <View
-              aria-hidden
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: c.primary,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Pause size={16} color={c.onPrimary} fill={c.onPrimary} />
-            </View>
-          </Pressable>
-        </View>
-        {progressBar}
-      </View>
-    );
-  }
-
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={resumeLabel}
-      accessibilityState={{ disabled: !playable }}
-      disabled={!playable}
-      onPress={() => {
-        void handleResumeAndOpen();
-      }}
-      style={({ hovered, pressed }) => ({
+    <View
+      style={{
         borderRadius: 16,
         borderWidth: 1,
         borderColor: c.border,
-        backgroundColor: hovered ? c.surfaceMuted : c.surface,
+        backgroundColor: c.surface,
         paddingHorizontal: 14,
         paddingVertical: 14,
-        opacity: !playable ? 0.65 : pressed ? 0.72 : 1,
-      })}
+      }}
     >
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
+          gap: 10,
         }}
       >
-        {infoContent}
-        <View
-          aria-hidden
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 20,
-            backgroundColor: c.primary,
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={openBodyLabel}
+          accessibilityState={{ disabled: !sourceTarget && !playable }}
+          disabled={!sourceTarget && !playable}
+          onPress={() => {
+            void handleOpenBody();
+          }}
+          style={({ hovered, pressed }) => ({
+            flex: 1,
+            minWidth: 0,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            borderRadius: 12,
+            backgroundColor: hovered ? c.surfaceMuted : "transparent",
+            opacity: !sourceTarget && !playable ? 0.65 : pressed ? 0.72 : 1,
+          })}
+        >
+          <Image
+            source={artwork}
+            accessibilityIgnoresInvertColors
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: c.border,
+              flexShrink: 0,
+            }}
+          />
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                flexWrap: "wrap",
+                columnGap: 6,
+                rowGap: 2,
+              }}
+            >
+              <Txt
+                style={{
+                  fontSize: typeScale.caption,
+                  lineHeight: 17,
+                  fontFamily: fonts.medium,
+                  color: c.primary,
+                }}
+              >
+                {statusLabel}
+              </Txt>
+              {!!timeLabel && (
+                <Txt
+                  style={{
+                    fontSize: typeScale.caption,
+                    lineHeight: 17,
+                    color: c.textMuted,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  · {timeLabel}
+                </Txt>
+              )}
+            </View>
+            <Txt
+              numberOfLines={fontScale > 1.3 ? 2 : 1}
+              style={{
+                fontFamily: fonts.medium,
+                fontSize: 16,
+                lineHeight: 22,
+                color: c.text,
+              }}
+            >
+              {title}
+            </Txt>
+            {sourceTarget ? (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  minWidth: 0,
+                }}
+              >
+                <ListMusic
+                  aria-hidden
+                  size={12}
+                  color={c.primary}
+                  strokeWidth={1.8}
+                />
+                <Txt
+                  numberOfLines={1}
+                  style={{
+                    fontSize: typeScale.caption,
+                    lineHeight: 18,
+                    color: c.primary,
+                    flexShrink: 1,
+                  }}
+                >
+                  {sourceTarget.title}
+                </Txt>
+                <ChevronRight aria-hidden size={13} color={c.primary} />
+              </View>
+            ) : (
+              !!subtitle && (
+                <Txt
+                  numberOfLines={1}
+                  style={{
+                    fontSize: typeScale.caption,
+                    lineHeight: 18,
+                    color: c.textMuted,
+                  }}
+                >
+                  {subtitle}
+                </Txt>
+              )
+            )}
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? pauseLabel : resumeLabel}
+          accessibilityState={{ disabled: !isPlaying && !playable }}
+          disabled={!isPlaying && !playable}
+          onPress={() => {
+            void handleTogglePlayInPlace();
+          }}
+          style={({ pressed }) => ({
+            width: 44,
+            height: 44,
+            marginRight: -2,
             alignItems: "center",
             justifyContent: "center",
             flexShrink: 0,
-          }}
+            opacity: !isPlaying && !playable ? 0.5 : pressed ? 0.72 : 1,
+          })}
         >
-          <Play
-            size={16}
-            color={c.onPrimary}
-            fill={c.onPrimary}
-            style={{ marginLeft: 2 }}
-          />
-        </View>
+          <View
+            aria-hidden
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: c.primary,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {isPlaying ? (
+              <Pause size={16} color={c.onPrimary} fill={c.onPrimary} />
+            ) : (
+              <Play
+                size={16}
+                color={c.onPrimary}
+                fill={c.onPrimary}
+                style={{ marginLeft: 2 }}
+              />
+            )}
+          </View>
+        </Pressable>
       </View>
       {progressBar}
-    </Pressable>
+    </View>
   );
 }

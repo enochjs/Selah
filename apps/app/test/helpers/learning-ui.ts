@@ -7,8 +7,11 @@ import type {
   Locale,
 } from "../../src/domain/models";
 import type { FlatListProps, ImageProps } from "react-native";
-import type { HymnReference } from "../../src/domain/music-library";
-import type { CloudPlaylist } from "../../src/domain/music-library";
+import type {
+  CloudPlaylist,
+  HymnPlaybackSource,
+  HymnReference,
+} from "../../src/domain/music-library";
 import type { OfflineState } from "../../src/domain/offline-audio";
 import type { PublishedHymn } from "../../src/domain/hymns";
 vi.mock("../../src/features/audio/HymnNowPlaying", () => ({
@@ -45,6 +48,7 @@ const ui = vi.hoisted(() => ({
   listSizes: [] as number[],
   scrollToOffset: vi.fn(),
   push: vi.fn(),
+  navigate: vi.fn(),
   back: vi.fn(),
   replace: vi.fn(),
   canGoBack: true,
@@ -57,6 +61,7 @@ const ui = vi.hoisted(() => ({
   setVolume: vi.fn(),
   audioQueue: [] as AudioTrack[],
   audioTrack: null as Partial<AudioTrack> | null,
+  audioQueueSource: null as HymnPlaybackSource | null,
   audioPlaying: true,
   hymns: [] as AudioTrack[],
   playlists: [] as CloudPlaylist[],
@@ -265,6 +270,7 @@ vi.mock("lucide-react-native", () =>
       "Settings",
       "Heart",
       "ListMusic",
+      "AudioLines",
       "ArrowUp",
       "ArrowDown",
       "Cloud",
@@ -283,6 +289,7 @@ vi.mock("expo-router", () => ({
   useFocusEffect: () => {},
   router: {
     push: ui.push,
+    navigate: ui.navigate,
     canGoBack: () => ui.canGoBack,
     back: ui.back,
     replace: ui.replace,
@@ -397,6 +404,7 @@ vi.mock("../../src/features/audio/AudioProvider", () => ({
     setVolume: ui.setVolume,
     track: ui.audioTrack ?? { id: "song-1" },
     queue: ui.audioQueue,
+    queueSource: ui.audioQueueSource,
     playing: ui.audioPlaying,
     toggle: ui.toggle,
   }),
@@ -471,6 +479,7 @@ export function resetUI() {
   ui.hymns = [];
   ui.audioQueue = [];
   ui.audioTrack = null;
+  ui.audioQueueSource = null;
   ui.audioPlaying = true;
   ui.playlists = [];
   ui.cloudStatus = "ready";

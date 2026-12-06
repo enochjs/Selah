@@ -5,7 +5,9 @@ import Slider from "@react-native-community/slider";
 import {
   ArrowUpRight,
   Check,
+  ChevronRight,
   Download,
+  ListMusic,
   Pause,
   Play,
   SkipBack,
@@ -43,6 +45,8 @@ interface AudioControlsDialogProps {
   onLocate?: () => void;
   onPlay?: () => void;
   initialSection?: "settings" | "queue";
+  sourceTitle?: string;
+  onOpenSource?: () => void;
 }
 
 export function AudioControlsDialog({
@@ -52,6 +56,8 @@ export function AudioControlsDialog({
   onLocate,
   onPlay,
   initialSection = "settings",
+  sourceTitle,
+  onOpenSource,
 }: AudioControlsDialogProps) {
   const { colors: c } = useTheme();
   const audio = useAudio();
@@ -380,6 +386,33 @@ export function AudioControlsDialog({
                 </Txt>
               </Pressable>
             )}
+            {!onLocate && onOpenSource && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  sourceTitle
+                    ? bi(
+                        `返回歌单：${sourceTitle}`,
+                        `Go to playlist: ${sourceTitle}`,
+                      )
+                    : bi("返回歌单", "Go to playlist")
+                }
+                style={{
+                  minHeight: 44,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+                onPress={() => {
+                  closeThen(onOpenSource);
+                }}
+              >
+                <ArrowUpRight size={15} color={c.primary} />
+                <Txt style={{ fontSize: typeScale.label, color: c.primary }}>
+                  {bi("返回歌单", "Go to playlist")}
+                </Txt>
+              </Pressable>
+            )}
             {track?.kind === "scripture" &&
               track.bookId &&
               track.chapter &&
@@ -418,13 +451,56 @@ export function AudioControlsDialog({
           </View>
         </ScrollView>
       ) : (
-        <ScrollView
-          ref={queueScroll}
-          style={{ flex: 1, minHeight: 0 }}
-          onLayout={locateQueueItem}
-          onContentSizeChange={locateQueueItem}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}
-        >
+        <>
+          {onOpenSource && sourceTitle && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bi(
+                `查看歌单：${sourceTitle}`,
+                `Open playlist: ${sourceTitle}`,
+              )}
+              onPress={() => {
+                closeThen(onOpenSource);
+              }}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                paddingHorizontal: 20,
+                paddingVertical: 10,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                borderBottomWidth: 1,
+                borderColor: c.border,
+                flexShrink: 0,
+                opacity: pressed ? 0.68 : 1,
+              })}
+            >
+              <ListMusic aria-hidden size={15} color={c.primary} />
+              <Txt
+                numberOfLines={1}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 13,
+                  fontFamily: fonts.medium,
+                  color: c.primary,
+                }}
+              >
+                {bi(
+                  `查看歌单 · ${sourceTitle}`,
+                  `Open playlist · ${sourceTitle}`,
+                )}
+              </Txt>
+              <ChevronRight aria-hidden size={15} color={c.primary} />
+            </Pressable>
+          )}
+          <ScrollView
+            ref={queueScroll}
+            style={{ flex: 1, minHeight: 0 }}
+            onLayout={locateQueueItem}
+            onContentSizeChange={locateQueueItem}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}
+          >
           {!queue.length && (
             <Txt style={{ fontSize: 12, color: c.textMuted }}>
               {bi(
@@ -482,7 +558,8 @@ export function AudioControlsDialog({
               {i === index && <Check size={16} color={c.primary} />}
             </Pressable>
           ))}
-        </ScrollView>
+          </ScrollView>
+        </>
       )}
     </Dialog>
   );

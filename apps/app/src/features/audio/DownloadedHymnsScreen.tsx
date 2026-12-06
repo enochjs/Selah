@@ -6,15 +6,18 @@ import {
   MusicLibraryHeader,
   MusicLibraryView,
 } from "./MusicLibraryView";
+import { useRememberMusicRoute } from "./music-source";
 
-export function DownloadedHymnsScreen() {
+export function DownloadedHymnsScreen({ focusId }: { focusId?: string }) {
   const { width } = useWindowDimensions();
   const { bi } = useI18n();
+  useRememberMusicRoute("/music/downloads");
   return (
     <MusicLibraryView>
       <MusicLibraryHeader title={bi("已下载", "Downloaded")} back />
       <OfflineHymnsSection
         standalone
+        focusId={focusId}
         contentContainerStyle={{
           paddingHorizontal: libraryGutter(width),
           paddingBottom: 24,

@@ -2,13 +2,19 @@ import React, { type PropsWithChildren } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AudioTrack, RepeatMode } from "../src/domain/models";
+import type { HymnPlaybackSource } from "../src/domain/music-library";
+import type { ResolvedHymnSourceTarget } from "../src/features/audio/music-source";
 const harness = vi.hoisted(() => ({
   track: null as AudioTrack | null,
+  queueSource: null as HymnPlaybackSource | null,
+  sourceTarget: null as ResolvedHymnSourceTarget | null,
   position: 0,
   duration: 90,
   repeat: "off" as RepeatMode,
   playing: false,
   push: vi.fn(),
+  navigate: vi.fn(),
+  replace: vi.fn(),
   toggle: vi.fn(),
   setRepeat: vi.fn(),
   previous: vi.fn(),
@@ -30,7 +36,13 @@ const harness = vi.hoisted(() => ({
       },
   actions: [] as { label: string; onPress: () => void; disabled?: boolean }[],
   dialog: undefined as
-    undefined | { visible: boolean; initialSection?: string },
+    | undefined
+    | {
+        visible: boolean;
+        initialSection?: string;
+        sourceTitle?: string;
+        onOpenSource?: () => void;
+      },
 }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof React>()),
@@ -45,7 +57,16 @@ vi.mock("../src/features/audio/LyricMarquee", () => ({
   LyricMarquee: ({ text }: { text: string }) =>
     React.createElement("span", null, text),
 }));
-vi.mock("expo-router", () => ({ router: { push: harness.push } }));
+vi.mock("expo-router", () => ({
+  router: {
+    push: harness.push,
+    navigate: harness.navigate,
+    replace: harness.replace,
+  },
+}));
+vi.mock("../src/features/audio/music-source", () => ({
+  useHymnSourceTarget: () => harness.sourceTarget,
+}));
 vi.mock("../src/features/audio/RecordArtwork", () => ({
   RecordArtwork: () => React.createElement("span", null, "record-artwork"),
 }));
@@ -154,6 +175,7 @@ vi.mock("../src/features/audio/AudioProvider", () => ({
   useAudio: () => ({
     track: harness.track,
     queue: harness.track ? Array(harness.queueLength).fill(harness.track) : [],
+    queueSource: harness.queueSource,
     index: harness.index,
     playing: harness.playing,
     toggle: harness.toggle,
@@ -186,11 +208,15 @@ beforeEach(() => {
     source: 1,
     artwork: 1,
   };
+  harness.queueSource = null;
+  harness.sourceTarget = null;
   harness.position = 0;
   harness.duration = 90;
   harness.repeat = "off";
   harness.playing = false;
   harness.push.mockClear();
+  harness.navigate.mockClear();
+  harness.replace.mockClear();
   harness.toggle.mockClear();
   harness.setRepeat.mockClear();
   harness.previous.mockClear();
@@ -436,4 +462,21 @@ it("keeps absent metadata honest with a short lyrics entry", () => {
   harness.track = { ...harness.track!, subtitle: "" };
   expect(render()).toContain("查看歌词");
   expect(render()).not.toContain("歌词 · 播放详情");
+});
+
+it("forwards playlist source navigation to its AudioControlsDialog on desktop", () => {
+  harness.width = 1280;
+  harness.sourceTarget = {
+    source: { kind: "cloud", id: "morning", title: "清晨歌单" },
+    title: "清晨歌单",
+    route: {
+      pathname: "/music/collection",
+      params: { kind: "cloud", id: "morning", focusId: "amazing-grace" },
+    },
+    isFallback: false,
+  };
+  render();
+  expect(harness.dialog?.sourceTitle).toBe("清晨歌单");
+  harness.dialog?.onOpenSource?.();
+  expect(harness.navigate).toHaveBeenCalledWith(harness.sourceTarget.route);
 });

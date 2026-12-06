@@ -71,7 +71,13 @@ it("keeps playback in the search screen and shows the actual matching lyric", ()
   ui.inputs[0].onChangeText("永远不离开");
   expect(search()).toContain("恩典永远不离开");
   press("播放 奇异恩典");
-  expect(ui.playQueue).toHaveBeenCalledWith([ui.hymns[0]]);
+  expect(ui.playQueue).toHaveBeenCalledWith(
+    [ui.hymns[0]],
+    0,
+    undefined,
+    undefined,
+    null,
+  );
   expect(ui.back).not.toHaveBeenCalled();
   expect(search()).toContain("恩典永远不离开");
 });
@@ -132,7 +138,13 @@ it("retains unavailable favorites and skips them in playback", () => {
   expect(html).toContain("旧诗歌");
   expect(html).toContain("暂不可用");
   press("播放 奇异恩典");
-  expect(ui.playQueue).toHaveBeenCalledWith([ui.hymns[0]], 0);
+  expect(ui.playQueue).toHaveBeenCalledWith(
+    [ui.hymns[0]],
+    0,
+    undefined,
+    undefined,
+    { kind: "favorites" },
+  );
   expect(useAppStore.getState().favoriteHymns).toHaveLength(2);
 });
 
@@ -150,7 +162,13 @@ it("offers a bounded view of a large catalog and keeps the correct song order", 
       .length,
   ).toBeLessThanOrEqual(12);
   press("播放 歌曲 125");
-  expect(ui.playQueue).toHaveBeenCalledWith(ui.hymns, 125);
+  expect(ui.playQueue).toHaveBeenCalledWith(
+    ui.hymns,
+    125,
+    undefined,
+    undefined,
+    { kind: "catalog" },
+  );
 });
 
 it("opens a platform collection in curated order without playing it on entry", () => {
@@ -168,7 +186,13 @@ it("opens a platform collection in curated order without playing it on entry", (
   );
   expect(ui.playQueue).not.toHaveBeenCalled();
   press("播放全部");
-  expect(ui.playQueue).toHaveBeenCalledWith([ui.hymns[1], ui.hymns[0]]);
+  expect(ui.playQueue).toHaveBeenCalledWith(
+    [ui.hymns[1], ui.hymns[0]],
+    0,
+    undefined,
+    undefined,
+    { kind: "cloud", id: "morning", title: "清晨歌单" },
+  );
 });
 
 it("contains all eight playlist images within their card frames", () => {
@@ -310,11 +334,17 @@ it("plays the whole collection when the same recording came from a different que
   ui.audioQueue = [ui.hymns[1]];
   draw(React.createElement(MusicCollectionScreen, { kind: "favorites" }));
   press("播放全部");
-  expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(ui.hymns);
+  expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(
+    ui.hymns,
+    0,
+    undefined,
+    undefined,
+    { kind: "favorites" },
+  );
   expect(ui.toggle).not.toHaveBeenCalled();
 });
 
-it("shows the last played hymn and position on the listening screen, restores list and settings, and navigates to /now-playing", () => {
+it("shows the last played hymn and source playlist on the listening screen, resumes in place, and opens source playlist from card body", () => {
   useAppStore.getState().saveLastHymnPlayback({
     id: "grace",
     title: "奇异恩典",
@@ -324,12 +354,16 @@ it("shows the last played hymn and position on the listening screen, restores li
     repeat: "shuffle",
     rate: 1.25,
     volume: 0.6,
+    source: { kind: "cloud", id: "morning", title: "清晨歌单" },
     updatedAt: 1000,
   });
   const html = render();
   expect(html).toContain("上次播放");
   expect(html).toContain("奇异恩典");
   expect(html).toContain("1:23 / 4:25");
+  expect(html).toContain("清晨歌单");
+
+  // Right play circle resumes in place without navigating to /now-playing
   press("继续播放 奇异恩典，从 1:23 开始");
   expect(ui.setRate).toHaveBeenCalledExactlyOnceWith(1.25);
   expect(ui.setVolume).toHaveBeenCalledExactlyOnceWith(0.6);
@@ -338,50 +372,147 @@ it("shows the last played hymn and position on the listening screen, restores li
     1,
     "shuffle",
     83,
+    { kind: "cloud", id: "morning", title: "清晨歌单" },
   );
-  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+  expect(ui.push).not.toHaveBeenCalled();
+  expect(ui.navigate).not.toHaveBeenCalled();
+
+  // Left card body navigates to the source playlist with focusId without playing
+  ui.playQueue.mockClear();
+  press("打开歌单：清晨歌单，定位到 奇异恩典");
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith({
+    pathname: "/music/collection",
+    params: { kind: "cloud", id: "morning", focusId: "grace" },
+  });
+  expect(ui.playQueue).not.toHaveBeenCalled();
+  expect(ui.toggle).not.toHaveBeenCalled();
 });
 
-it("falls back to the most recent hymn, resumes and navigates when paused, and opens player or pauses when playing", () => {
+it("falls back to catalog playlist when source is absent or deleted, and separates play/pause from playlist navigation", () => {
   useAppStore.getState().rememberHymn({ id: "grace", title: "奇异恩典" }, 1000);
   const html = render();
   expect(html).toContain("上次播放");
   expect(html).toContain("奇异恩典");
   expect(html).toContain("4:25");
+  expect(html).toContain("全部歌曲");
+
+  // Cold-start right button resumes in place without jumping to /now-playing
   press("继续播放 奇异恩典");
   expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(
     ui.hymns,
     0,
     undefined,
     0,
+    null,
   );
-  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+  expect(ui.push).not.toHaveBeenCalled();
 
-  // When already active and paused, pressing resumes and opens /now-playing
+  // Left body navigates to All songs catalog with focusId
+  ui.playQueue.mockClear();
+  press("打开歌单：全部歌曲，定位到 奇异恩典");
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith({
+    pathname: "/music/collection",
+    params: { kind: "catalog", focusId: "grace" },
+  });
+  expect(ui.playQueue).not.toHaveBeenCalled();
+
+  // When already active and paused, right button resumes in place without navigating
   ui.playQueue.mockClear();
   ui.push.mockClear();
   ui.audioTrack = ui.hymns[0];
+  ui.audioQueueSource = { kind: "favorites" };
   ui.audioPlaying = false;
-  render();
+  const pausedHtml = render();
+  expect(pausedHtml).toContain("我的收藏");
   press("继续播放 奇异恩典");
   expect(ui.toggle).toHaveBeenCalledOnce();
   expect(ui.playQueue).not.toHaveBeenCalled();
-  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+  expect(ui.push).not.toHaveBeenCalled();
 
-  // When already active and playing, card body opens /now-playing and Pause button pauses
+  // When already active and playing, left card body opens source playlist and Pause button pauses in place
   ui.toggle.mockClear();
   ui.push.mockClear();
   ui.audioPlaying = true;
   const playingHtml = render();
   expect(playingHtml).toContain("正在播放");
-  press("打开播放器：奇异恩典");
-  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
+  press("打开歌单：我的收藏，定位到 奇异恩典");
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith({
+    pathname: "/music/collection",
+    params: { kind: "favorites", focusId: "grace" },
+  });
   expect(ui.toggle).not.toHaveBeenCalled();
 
   ui.push.mockClear();
   press("暂停 奇异恩典");
   expect(ui.toggle).toHaveBeenCalledOnce();
   expect(ui.push).not.toHaveBeenCalled();
+});
+
+it("falls back to catalog when a saved personal playlist was deleted, and shows active playlist cues", () => {
+  const store = useAppStore.getState();
+  const deletedId = store.createMusicPlaylist("临时歌单")!;
+  store.saveLastHymnPlayback({
+    id: "grace",
+    title: "奇异恩典",
+    position: 30,
+    duration: 265,
+    source: { kind: "personal", id: deletedId, title: "临时歌单" },
+    updatedAt: 1000,
+  });
+  store.deleteMusicPlaylist(deletedId);
+
+  const html = render();
+  expect(html).toContain("全部歌曲");
+  press("打开歌单：全部歌曲，定位到 奇异恩典");
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith({
+    pathname: "/music/collection",
+    params: { kind: "catalog", focusId: "grace" },
+  });
+
+  // Active cloud playlist shows title on MusicScreen and status cue on PlatformPlaylistsScreen
+  ui.audioTrack = ui.hymns[0];
+  ui.audioQueueSource = { kind: "cloud", id: "morning", title: "清晨歌单" };
+  ui.audioPlaying = true;
+  const activeHomeHtml = render();
+  expect(activeHomeHtml).toContain("平台歌单");
+  expect(activeHomeHtml).toContain("清晨歌单");
+
+  const activePlatformHtml = draw(React.createElement(PlatformPlaylistsScreen));
+  expect(activePlatformHtml).toContain("正在播放");
+
+  ui.audioPlaying = false;
+  const pausedPlatformHtml = draw(React.createElement(PlatformPlaylistsScreen));
+  expect(pausedPlatformHtml).toContain("当前歌单");
+});
+
+it("falls back to /now-playing on LastHymnCard for legacy local recordings outside the catalog", () => {
+  const store = useAppStore.getState();
+  store.addSong({
+    id: "local-rec",
+    title: "本地录音",
+    uri: "library:local-rec",
+    addedAt: "2026-11-01",
+  });
+  store.saveLastHymnPlayback({
+    id: "local-rec",
+    title: "本地录音",
+    position: 10,
+    updatedAt: 1000,
+  });
+  ui.audioTrack = {
+    id: "local-rec",
+    title: "本地录音",
+    subtitle: "历史本地录音",
+    kind: "hymn",
+    source: { uri: "file:///local.mp3" },
+    artwork: 1,
+  };
+  ui.audioQueueSource = null;
+  ui.audioPlaying = true;
+
+  render();
+  press("打开播放器：本地录音");
+  expect(ui.push).toHaveBeenCalledExactlyOnceWith("/now-playing");
 });
 
 it("hides the last played card when the saved hymn is no longer available", () => {

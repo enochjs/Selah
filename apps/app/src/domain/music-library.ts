@@ -28,6 +28,54 @@ export interface RecentHymn extends HymnReference {
   playedAt: number;
 }
 
+export type HymnPlaybackSource =
+  | { kind: "favorites" | "recent" | "catalog" | "downloads" }
+  | { kind: "personal" | "cloud"; id: string; title?: string };
+
+const SIMPLE_PLAYBACK_SOURCE_KINDS = new Set([
+  "favorites",
+  "recent",
+  "catalog",
+  "downloads",
+]);
+
+export function sanitizeHymnPlaybackSource(
+  value: unknown,
+): HymnPlaybackSource | undefined {
+  if (!value || typeof value !== "object" || !("kind" in value))
+    return undefined;
+  const row = value as Record<string, unknown>;
+  if (
+    typeof row.kind === "string" &&
+    SIMPLE_PLAYBACK_SOURCE_KINDS.has(row.kind)
+  ) {
+    return {
+      kind: row.kind as "favorites" | "recent" | "catalog" | "downloads",
+    };
+  }
+  if (row.kind === "personal" || row.kind === "cloud") {
+    const id = typeof row.id === "string" ? row.id.trim() : "";
+    if (!id) return undefined;
+    const rawTitle =
+      typeof row.title === "string" ? row.title.trim().slice(0, 80) : "";
+    return rawTitle
+      ? { kind: row.kind, id, title: rawTitle }
+      : { kind: row.kind, id };
+  }
+  return undefined;
+}
+
+export function isSameHymnPlaybackSource(
+  a?: HymnPlaybackSource | null,
+  b?: HymnPlaybackSource | null,
+): boolean {
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === "personal" || a.kind === "cloud") {
+    return b.kind === a.kind && a.id === b.id;
+  }
+  return true;
+}
+
 export interface LastHymnPlayback extends HymnReference {
   position: number;
   duration?: number;
@@ -35,6 +83,7 @@ export interface LastHymnPlayback extends HymnReference {
   repeat?: RepeatMode;
   rate?: number;
   volume?: number;
+  source?: HymnPlaybackSource;
   updatedAt: number;
 }
 
@@ -113,6 +162,7 @@ export function sanitizeLastHymnPlayback(
     value.volume <= 1
       ? roundHundredths(value.volume)
       : undefined;
+  const source = sanitizeHymnPlaybackSource(value.source);
   return {
     id,
     title,
@@ -122,6 +172,7 @@ export function sanitizeLastHymnPlayback(
     ...(repeat !== undefined ? { repeat } : {}),
     ...(rate !== undefined ? { rate } : {}),
     ...(volume !== undefined ? { volume } : {}),
+    ...(source !== undefined ? { source } : {}),
     updatedAt: value.updatedAt,
   };
 }
@@ -140,6 +191,7 @@ export function restoreLastHymnPlayback(
     repeat: row.repeat as RepeatMode | undefined,
     rate: row.rate as number | undefined,
     volume: row.volume as number | undefined,
+    source: row.source as HymnPlaybackSource | undefined,
     updatedAt: row.updatedAt as number,
   });
 }

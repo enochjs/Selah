@@ -27,6 +27,10 @@ import { useI18n } from "./i18n";
 import { useAppStore } from "../state/app-store";
 import { PlayerBar } from "../features/audio/PlayerBar";
 import { NowPlayingButton } from "../features/audio/NowPlayingButton";
+import {
+  getRememberedMusicRoute,
+  rememberMusicRoute,
+} from "../features/audio/music-route-memory";
 import { ScriptureSearchDialog } from "../features/reader/ScriptureSearchDialog";
 import { SavedVersesDialog } from "../features/reader/SavedVersesDialog";
 import { getStudyPlan } from "../domain/word-study";
@@ -145,6 +149,23 @@ export function Shell() {
     const timer = setTimeout(() => notify(null), 3800);
     return () => clearTimeout(timer);
   }, [toast, toastAction, notify]);
+  const navigateToTab = useCallback(
+    (targetPath: string) => {
+      if (targetPath === "/music") {
+        if (activePath !== "/music") {
+          router.navigate(getRememberedMusicRoute());
+          return;
+        }
+        if (pathname !== "/music") {
+          rememberMusicRoute("/music");
+          router.navigate("/music");
+        }
+        return;
+      }
+      if (pathname !== targetPath) router.navigate(targetPath as Href);
+    },
+    [activePath, pathname],
+  );
   function openVerse(bookId: string, chapter: number, verse: number) {
     useAppStore.getState().setChapter(bookId, chapter, verse);
     setSearchOpen(false);
@@ -185,9 +206,7 @@ export function Shell() {
                     accessibilityRole="link"
                     accessibilityLabel={bi(n.zh, n.en)}
                     accessibilityState={{ selected: active }}
-                    onPress={() => {
-                      if (pathname !== n.path) router.navigate(n.path as Href);
-                    }}
+                    onPress={() => navigateToTab(n.path)}
                     style={({ hovered, pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
@@ -477,9 +496,7 @@ export function Shell() {
                   accessibilityLabel={bi(n.zh, n.mobile)}
                   accessibilityState={{ selected: activePath === n.path }}
                   key={n.path}
-                  onPress={() => {
-                    if (pathname !== n.path) router.navigate(n.path as Href);
-                  }}
+                  onPress={() => navigateToTab(n.path)}
                   style={({ pressed }) => ({
                     flex: 1,
                     minHeight: 64,

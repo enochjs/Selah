@@ -6,7 +6,7 @@ import type { AudioTrack } from "../src/domain/models";
 import type { HymnReference } from "../src/domain/music-library";
 
 const ui = vi.hoisted(() => ({
-  currentId: "first",
+  currentId: "first" as string | null,
   playing: true,
   toggle: vi.fn(),
   playQueue: vi.fn(),
@@ -102,7 +102,7 @@ vi.mock("../src/state/app-store", () => ({
 }));
 vi.mock("../src/features/audio/AudioProvider", () => ({
   useAudio: () => ({
-    track: { id: ui.currentId },
+    track: ui.currentId ? { id: ui.currentId, kind: "hymn" } : null,
     playing: ui.playing,
     toggle: ui.toggle,
     playQueue: ui.playQueue,
@@ -121,7 +121,10 @@ const catalog: AudioTrack[] = ["first", "second"].map((id) => ({
   source: 1,
   artwork: 1,
 }));
-function render(virtualized = false) {
+function render(
+  virtualized = false,
+  extra?: Partial<React.ComponentProps<typeof HymnList>>,
+) {
   ui.titles = [];
   ui.controls = [];
   ui.views = [];
@@ -136,6 +139,7 @@ function render(virtualized = false) {
       virtualized,
       onMore: vi.fn(),
       onAdd: vi.fn(),
+      ...extra,
     }),
   );
 }
@@ -199,4 +203,57 @@ it("configures virtualized FlatList without Android view clipping and with a sta
   expect(ui.flatLists[0].removeClippedSubviews).toBe(false);
   expect(ui.flatLists[0].windowSize).toBeGreaterThanOrEqual(9);
   expect(ui.titles).toHaveLength(2);
+});
+
+it("highlights focusedId on cold start when nothing is playing and forwards playbackSource", () => {
+  ui.currentId = null;
+  ui.playing = false;
+  render(false, {
+    focusedId: "second",
+    playbackSource: { kind: "cloud", id: "morning", title: "清晨歌单" },
+  });
+  expect(ui.titles.map((title) => title.selected)).toEqual([false, true]);
+  const highlight = ui.views.find(
+    (style) => style?.position === "absolute" && style.borderRadius === 8,
+  );
+  expect(highlight).toBeDefined();
+  ui.controls.find((control) => control.label === "播放 second")!.onPress();
+  expect(ui.playQueue).toHaveBeenCalledWith(
+    catalog,
+    1,
+    undefined,
+    undefined,
+    { kind: "cloud", id: "morning", title: "清晨歌单" },
+  );
+});
+
+it("falls back safely via scrollToOffset and retries scrollToIndex when onScrollToIndexFailed fires", () => {
+  vi.useFakeTimers();
+  try {
+    const scrollToOffset = vi.fn();
+    const scrollToIndex = vi.fn();
+    const listRef = {
+      current: { scrollToOffset, scrollToIndex },
+    } as unknown as React.RefObject<
+      import("react-native").FlatList<HymnReference> | null
+    >;
+    render(true, { listRef });
+    ui.flatLists[0].onScrollToIndexFailed?.({
+      index: 80,
+      highestMeasuredFrameIndex: 20,
+      averageItemLength: 64,
+    });
+    expect(scrollToOffset).toHaveBeenCalledWith({
+      offset: 5120,
+      animated: false,
+    });
+    vi.advanceTimersByTime(120);
+    expect(scrollToIndex).toHaveBeenCalledWith({
+      index: 80,
+      viewPosition: 0.3,
+      animated: false,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });

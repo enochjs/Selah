@@ -282,7 +282,7 @@ export function HymnSearchScreen({ playlistId }: { playlistId?: string }) {
                           : [...items, reference],
                       );
                     } else if (current) audio.toggle();
-                    else audio.playQueue([track]);
+                    else audio.playQueue([track], 0, undefined, undefined, null);
                   }}
                   style={({ pressed }) => ({
                     flex: 1,

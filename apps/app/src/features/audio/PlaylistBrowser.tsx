@@ -6,6 +6,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { AudioLines } from "lucide-react-native";
 import type { CloudPlaylist } from "../../domain/music-library";
 import { useI18n } from "../../shared/i18n";
 import { Button, Txt } from "../../shared/ui";
@@ -16,11 +17,15 @@ import { curatedPlaylistCovers } from "./playlist-covers";
 export function PlaylistBrowser({
   playlists,
   status,
+  activePlaylistId,
+  playing,
   onSelect,
   onRetry,
 }: {
   playlists: CloudPlaylist[];
   status: "ready" | "offline" | "loading";
+  activePlaylistId?: string;
+  playing?: boolean;
   onSelect: (id: string) => void;
   onRetry: () => void;
 }) {
@@ -59,6 +64,7 @@ export function PlaylistBrowser({
         >
           {row.map((playlist) => {
             const title = locale === "zh" ? playlist.titleZh : playlist.titleEn;
+            const active = !!activePlaylistId && playlist.id === activePlaylistId;
             return (
               <Pressable
                 key={playlist.id}
@@ -67,6 +73,7 @@ export function PlaylistBrowser({
                   `打开歌单 ${title}`,
                   `Open playlist ${title}`,
                 )}
+                accessibilityState={active ? { selected: true } : undefined}
                 onPress={() => onSelect(playlist.id)}
                 style={({ pressed }) => ({
                   flex: 1,
@@ -99,11 +106,39 @@ export function PlaylistBrowser({
                   />
                 </View>
                 <Txt
-                  style={{ fontFamily: fonts.medium, fontSize: 16 }}
+                  style={{
+                    fontFamily: fonts.medium,
+                    fontSize: 16,
+                    color: active ? c.primaryStrong : undefined,
+                  }}
                   numberOfLines={2}
                 >
                   {title}
                 </Txt>
+                {active && (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                    }}
+                  >
+                    <AudioLines aria-hidden size={13} color={c.primary} />
+                    <Txt
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 16,
+                        fontFamily: fonts.medium,
+                        color: c.primary,
+                      }}
+                    >
+                      {playing
+                        ? bi("正在播放", "Now playing")
+                        : bi("当前歌单", "Active playlist")}
+                    </Txt>
+                  </View>
+                )}
                 <Txt
                   style={{ color: c.textMuted, lineHeight: 20 }}
                   numberOfLines={2}

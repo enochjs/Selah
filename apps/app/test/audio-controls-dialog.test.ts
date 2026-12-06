@@ -106,7 +106,9 @@ vi.mock("lucide-react-native", () =>
     [
       "ArrowUpRight",
       "Check",
+      "ChevronRight",
       "Download",
+      "ListMusic",
       "Pause",
       "Play",
       "SkipBack",
@@ -174,6 +176,7 @@ function render(
   initialSection: "settings" | "queue" = "settings",
   visible = true,
   context?: { title: string; queue: AudioTrack[]; index: number },
+  extra?: { sourceTitle?: string; onOpenSource?: () => void },
 ) {
   const draw = () => {
     harness.cursor = 0;
@@ -185,6 +188,7 @@ function render(
         onClose,
         initialSection,
         context,
+        ...extra,
       }),
     );
   };
@@ -373,4 +377,36 @@ it("shares daily verse repeat from the global controls without changing reader r
   expect(harness.setPassageRepeat).toHaveBeenCalledExactlyOnceWith("verse");
   expect(harness.setRepeat).not.toHaveBeenCalled();
   expect(harness.playQueue).not.toHaveBeenCalled();
+});
+
+it("shows a fixed source playlist shortcut in queue and settings and navigates after dismiss", () => {
+  const onOpenSource = vi.fn();
+  const queueHtml = render("queue", true, undefined, {
+    sourceTitle: "清晨歌单",
+    onOpenSource,
+  });
+  expect(queueHtml).toContain("查看歌单 · 清晨歌单");
+  // The playlist bar sits above the ScrollView, not inside the scrolling track list
+  expect(harness.scrolls[0].text).not.toContain("查看歌单 · 清晨歌单");
+  harness.actions
+    .find((action) => action.label === "查看歌单：清晨歌单")!
+    .onPress();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onOpenSource).not.toHaveBeenCalled();
+  harness.dialog?.onDismiss?.();
+  expect(onOpenSource).toHaveBeenCalledOnce();
+
+  onClose.mockClear();
+  onOpenSource.mockClear();
+  const settingsHtml = render("settings", true, undefined, {
+    sourceTitle: "清晨歌单",
+    onOpenSource,
+  });
+  expect(settingsHtml).toContain("返回歌单");
+  harness.actions
+    .find((action) => action.label === "返回歌单：清晨歌单")!
+    .onPress();
+  expect(onClose).toHaveBeenCalledOnce();
+  harness.dialog?.onDismiss?.();
+  expect(onOpenSource).toHaveBeenCalledOnce();
 });

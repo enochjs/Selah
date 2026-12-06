@@ -149,6 +149,9 @@ it("lists downloaded songs independently of Bible language and plays only comple
   expect(ui.playQueue).toHaveBeenCalledWith(
     [expect.objectContaining({ id: hymn.id })],
     0,
+    undefined,
+    undefined,
+    { kind: "downloads" },
   );
   expect(
     ui.actions.find((action) => action.label === "离线播放 未完成")?.disabled,
@@ -195,6 +198,9 @@ it("finds an English title in the Chinese interface and plays the filtered offli
   expect(ui.playQueue).toHaveBeenCalledExactlyOnceWith(
     [expect.objectContaining({ id: hymn.id })],
     0,
+    undefined,
+    undefined,
+    { kind: "downloads" },
   );
   await press("清除搜索");
   expect(section()).toContain("另一首");

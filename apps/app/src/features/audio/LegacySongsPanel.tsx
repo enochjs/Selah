@@ -58,6 +58,9 @@ export function LegacySongsPanel() {
       audio.playQueue(
         tracks,
         songs.findIndex((s) => s.id === song.id),
+        undefined,
+        undefined,
+        null,
       );
     } catch {
       notify(

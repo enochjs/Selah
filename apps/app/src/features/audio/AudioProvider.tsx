@@ -19,6 +19,10 @@ import {
 } from "expo-audio";
 import type { AudioTrack, RepeatMode } from "../../domain/models";
 import {
+  sanitizeHymnPlaybackSource,
+  type HymnPlaybackSource,
+} from "../../domain/music-library";
+import {
   AudioSession,
   trackPosition,
   trackDuration,
@@ -67,11 +71,13 @@ type AudioContextValue = {
   volume: number;
   queue: AudioTrack[];
   index: number;
+  queueSource: HymnPlaybackSource | null;
   playQueue: (
     tracks: AudioTrack[],
     index?: number,
     repeat?: RepeatMode,
     startPosition?: number,
+    source?: HymnPlaybackSource | null,
   ) => void;
   toggle: () => void;
   seek: (time: number) => void;
@@ -107,6 +113,10 @@ export function AudioProvider({ children }: PropsWithChildren) {
     queue: AudioTrack[];
     index: number;
   }>({ queue: [], index: 0 });
+  const [queueSource, setQueueSource] = useState<HymnPlaybackSource | null>(
+    null,
+  );
+  const queueSourceRef = useRef<HymnPlaybackSource | null>(null);
   const track = queue[index] ?? null;
   const [passageRepeat, setPassageRepeatState] = useState<PassageRepeat>("off");
   const savedRepeat = useAppStore((s) =>
@@ -396,12 +406,14 @@ export function AudioProvider({ children }: PropsWithChildren) {
         .filter((item) => item.kind === "hymn")
         .map((item) => item.id);
       const state = useAppStore.getState();
+      const source = queueSourceRef.current;
       state.saveLastHymnPlayback?.({
         id: current.id,
         title: current.title,
         position: clampedPosition,
         ...(duration > 0 ? { duration } : {}),
         ...(queueIds.length > 0 ? { queueIds } : {}),
+        ...(source ? { source } : {}),
         repeat: options?.repeat ?? state.repeatMode,
         rate: options?.rate ?? rateRef.current,
         volume: options?.volume ?? volumeRef.current,
@@ -477,12 +489,24 @@ export function AudioProvider({ children }: PropsWithChildren) {
       selected = 0,
       mode?: RepeatMode,
       startPosition?: number,
+      source?: HymnPlaybackSource | null,
     ) => {
       const target = tracks[selected];
       if (!target) return;
       if (session.track?.kind === "hymn" && target.kind !== "hymn") {
         wasPlayingHymnRef.current = false;
         recordHymnPlayback(undefined, { force: true, flush: true });
+      }
+      if (target.kind !== "hymn") {
+        queueSourceRef.current = null;
+        setQueueSource(null);
+      } else if (source !== undefined) {
+        const nextSource =
+          source === null
+            ? null
+            : (sanitizeHymnPlaybackSource(source) ?? null);
+        queueSourceRef.current = nextSource;
+        setQueueSource(nextSource);
       }
       userAction.current++;
       if (mode !== undefined && !target.scripturePassage)
@@ -602,11 +626,19 @@ export function AudioProvider({ children }: PropsWithChildren) {
         if (!asset) return;
         // Release builds resolve Android images to drawable names. Asset.loadAsync
         // considers those downloaded, but native media metadata requires a URL.
-        // A URI asset materializes that bundled resource in the asset file cache.
+        // Preserve Metro's content hash and extension so ExpoAsset busts its
+        // cache whenever bundled artwork changes across app updates.
         const uri = asset.localUri ?? asset.uri;
-        const artwork = uri.includes(":")
+        const readable =
+          uri.includes(":") && !uri.startsWith("file:///android_res/");
+        const artwork = readable
           ? asset
-          : await Asset.fromURI(uri).downloadAsync();
+          : await new Asset({
+              name: asset.name ?? "",
+              type: asset.type ?? "",
+              hash: asset.hash ?? null,
+              uri,
+            }).downloadAsync();
         const artworkUrl = artwork.localUri ?? artwork.uri;
         if (artworkUrl) {
           resolvedArtwork.current = { source: artworkSource, url: artworkUrl };
@@ -660,6 +692,7 @@ export function AudioProvider({ children }: PropsWithChildren) {
       track,
       queue,
       index,
+      queueSource,
       playing,
       buffering,
       repeat,
@@ -774,6 +807,7 @@ export function AudioProvider({ children }: PropsWithChildren) {
       track,
       queue,
       index,
+      queueSource,
       playing,
       buffering,
       didJustFinish,

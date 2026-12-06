@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   TextInput,
@@ -27,12 +27,14 @@ function OfflineHymnRow({
   readyTracks,
   network,
   wifiOnly,
+  focused,
 }: {
   entry: HymnDownload;
   track: AudioTrack | undefined;
   readyTracks: AudioTrack[];
   network: OfflineState["network"];
   wifiOnly: boolean;
+  focused?: boolean;
 }) {
   const { colors: c } = useTheme();
   const { bi } = useI18n();
@@ -68,6 +70,7 @@ function OfflineHymnRow({
     artwork: images.morning,
     hymn: entry.hymn,
   };
+  const highlighted = current || !!focused;
   return (
     <View
       style={{
@@ -76,8 +79,10 @@ function OfflineHymnRow({
         gap: 8,
         borderBottomWidth: 1,
         borderColor: c.border,
+        borderRadius: highlighted ? 10 : 0,
+        backgroundColor: highlighted ? c.primarySoft : "transparent",
         paddingVertical: 8,
-        paddingHorizontal: 4,
+        paddingHorizontal: highlighted ? 8 : 4,
       }}
     >
       <IconButton
@@ -95,14 +100,21 @@ function OfflineHymnRow({
             const index = readyTracks.findIndex(
               (item) => item.id === entry.hymn.id,
             );
-            if (index >= 0) audio.playQueue(readyTracks, index);
+            if (index >= 0)
+              audio.playQueue(readyTracks, index, undefined, undefined, {
+                kind: "downloads",
+              });
           }
         }}
       />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <Txt
           numberOfLines={2}
-          style={{ fontFamily: fonts.medium, lineHeight: 22 }}
+          style={{
+            fontFamily: fonts.medium,
+            lineHeight: 22,
+            color: highlighted ? c.primaryStrong : c.text,
+          }}
         >
           {title}
         </Txt>
@@ -124,15 +136,31 @@ function OfflineHymnRow({
 
 export function OfflineHymnsSection({
   standalone = false,
+  focusId,
   contentContainerStyle,
 }: {
   standalone?: boolean;
+  focusId?: string;
   contentContainerStyle?: StyleProp<ViewStyle>;
 }) {
   const { colors: c } = useTheme();
   const { bi, locale } = useI18n();
+  const audio = useAudio();
   const { state } = useOfflineAudioCatalog();
   const [search, setSearch] = useState("");
+  const listRef = useRef<FlatList<{
+    id: string;
+    entry: HymnDownload;
+    track: AudioTrack | undefined;
+  }> | null>(null);
+  const scrolledFocusRef = useRef<string | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    },
+    [],
+  );
   const entries = useMemo(
     () =>
       Object.values(state.chapters).filter(
@@ -158,6 +186,48 @@ export function OfflineHymnsSection({
         track: tracks.get(entry.hymn.id),
       })),
     [entries, search, tracks],
+  );
+  useEffect(() => {
+    if (!focusId || !visible.length || scrolledFocusRef.current === focusId)
+      return;
+    const targetIndex = visible.findIndex(
+      (item) => item.entry.hymn.id === focusId,
+    );
+    if (targetIndex < 0) return;
+    scrolledFocusRef.current = focusId;
+    const frame = requestAnimationFrame(() => {
+      try {
+        listRef.current?.scrollToIndex?.({
+          index: targetIndex,
+          viewPosition: 0.3,
+          animated: false,
+        });
+      } catch {
+        // Ignore before measurement.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusId, visible]);
+  const handleScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      listRef.current?.scrollToOffset?.({
+        offset: Math.max(0, info.averageItemLength * info.index),
+        animated: false,
+      });
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
+        try {
+          listRef.current?.scrollToIndex?.({
+            index: info.index,
+            viewPosition: 0.3,
+            animated: false,
+          });
+        } catch {
+          // Ignore on retry failure.
+        }
+      }, 120);
+    },
+    [],
   );
   const readyTracks = useMemo(
     () =>
@@ -190,7 +260,9 @@ export function OfflineHymnsSection({
       );
   return (
     <FlatList
+      ref={listRef}
       data={visible}
+      onScrollToIndexFailed={handleScrollToIndexFailed}
       windowSize={7}
       style={{ flex: 1, minHeight: 0 }}
       contentContainerStyle={contentContainerStyle}
@@ -292,6 +364,7 @@ export function OfflineHymnsSection({
           readyTracks={readyTracks}
           network={state.network}
           wifiOnly={state.wifiOnly}
+          focused={!audio.track?.id && focusId === item.entry.hymn.id}
         />
       )}
     />

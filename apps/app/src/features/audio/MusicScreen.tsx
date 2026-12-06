@@ -10,6 +10,9 @@ import {
   Search,
 } from "lucide-react-native";
 import { router } from "expo-router";
+import { isSameHymnPlaybackSource } from "../../domain/music-library";
+import { useAudio } from "./AudioProvider";
+import { useRememberMusicRoute } from "./music-source";
 import { useHymnCatalog } from "./useHymns";
 import { useCloudPlaylists } from "./useCloudPlaylists";
 import { LegacySongsPanel } from "./LegacySongsPanel";
@@ -31,9 +34,11 @@ import { Button, Txt } from "../../shared/ui";
 import { useTheme } from "../../shared/theme-context";
 
 export function MusicScreen() {
+  useRememberMusicRoute("/music");
   const { colors: c } = useTheme();
   const { bi, locale } = useI18n();
   const { width, fontScale = 1 } = useWindowDimensions();
+  const audio = useAudio();
   const hymns = useHymnCatalog(locale);
   const cloud = useCloudPlaylists();
   const playlists = useAppStore((s) => s.musicPlaylists);
@@ -41,6 +46,18 @@ export function MusicScreen() {
   const recent = useAppStore((s) => s.recentHymns);
   const [action, setAction] = useState<MusicLibraryAction | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const activeSource = audio.track?.kind === "hymn" ? audio.queueSource : null;
+  const activeCloudTitle =
+    activeSource?.kind === "cloud"
+      ? (() => {
+          const matched = cloud.items.find((item) => item.id === activeSource.id);
+          return matched
+            ? locale === "zh"
+              ? matched.titleZh
+              : matched.titleEn
+            : activeSource.title;
+        })()
+      : undefined;
   const openCollection = (
     kind: "favorites" | "recent" | "personal" | "catalog",
     id?: string,
@@ -183,6 +200,11 @@ export function MusicScreen() {
                   `${playlist.hymns.length} 首`,
                   `${playlist.hymns.length} songs`,
                 )}
+                active={isSameHymnPlaybackSource(activeSource, {
+                  kind: "personal",
+                  id: playlist.id,
+                })}
+                playing={audio.playing}
                 onPress={() => openCollection("personal", playlist.id)}
               />
             ))
@@ -207,11 +229,16 @@ export function MusicScreen() {
                   )
                 : undefined
             }
+            active={activeSource?.kind === "catalog"}
+            playing={audio.playing}
             onPress={() => openCollection("catalog")}
           />
           <MusicLibraryRow
             icon={ListMusic}
             title={bi("平台歌单", "Selah playlists")}
+            detail={activeCloudTitle}
+            active={activeSource?.kind === "cloud"}
+            playing={audio.playing}
             onPress={() => router.push("/music/playlists")}
           />
           {(hymns.status === "offline" || cloud.status === "offline") && (

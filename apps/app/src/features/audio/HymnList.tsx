@@ -18,7 +18,10 @@ import {
   Check,
 } from "lucide-react-native";
 import type { AudioTrack } from "../../domain/models";
-import type { HymnReference } from "../../domain/music-library";
+import type {
+  HymnPlaybackSource,
+  HymnReference,
+} from "../../domain/music-library";
 import { useAudio } from "./AudioProvider";
 import { useAppStore } from "../../state/app-store";
 import { useI18n } from "../../shared/i18n";
@@ -108,6 +111,7 @@ interface HymnRowProps {
   isLast: boolean;
   track?: AudioTrack;
   current: boolean;
+  focused: boolean;
   playing: boolean;
   hideTopBorder: boolean;
   saved: boolean;
@@ -126,6 +130,7 @@ const HymnRow = React.memo(function HymnRow({
   isLast,
   track,
   current,
+  focused,
   playing,
   hideTopBorder,
   saved,
@@ -163,6 +168,7 @@ const HymnRow = React.memo(function HymnRow({
       }
     />
   );
+  const highlighted = current || focused;
   return (
     <View
       style={{
@@ -172,7 +178,7 @@ const HymnRow = React.memo(function HymnRow({
         gap: 6,
       }}
     >
-      {compact && current && (
+      {compact && highlighted && (
         <View
           pointerEvents="none"
           style={{
@@ -208,7 +214,7 @@ const HymnRow = React.memo(function HymnRow({
         {!compact && playButton}
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ selected: current, disabled: !track }}
+          accessibilityState={{ selected: highlighted, disabled: !track }}
           accessibilityLabel={
             onMore
               ? !track
@@ -237,7 +243,7 @@ const HymnRow = React.memo(function HymnRow({
               fontFamily: fonts.medium,
               fontSize: 16,
               lineHeight: 24,
-              color: current ? c.primaryStrong : c.text,
+              color: highlighted ? c.primaryStrong : c.text,
             }}
           >
             {title}
@@ -386,6 +392,8 @@ export function HymnList({
   catalog,
   onAdd,
   playlistId,
+  playbackSource,
+  focusedId,
   compact = false,
   onMore,
   showPlayButton = false,
@@ -399,6 +407,8 @@ export function HymnList({
   catalog: AudioTrack[];
   onAdd: (hymn: HymnReference) => void;
   playlistId?: string;
+  playbackSource?: HymnPlaybackSource | null;
+  focusedId?: string;
   compact?: boolean;
   onMore?: (hymn: HymnReference) => void;
   showPlayButton?: boolean;
@@ -409,13 +419,48 @@ export function HymnList({
     toggle: (id: string) => void;
     disabled: boolean;
   };
-  listRef?: React.Ref<FlatList<HymnReference>>;
+  listRef?: React.RefObject<FlatList<HymnReference> | null>;
 } & Pick<
   FlatListProps<HymnReference>,
   "ListHeaderComponent" | "ListFooterComponent" | "contentContainerStyle"
 >) {
   const audio = useAudio();
   const favorites = useAppStore((s) => s.favoriteHymns);
+  const internalListRef = useRef<FlatList<HymnReference> | null>(null);
+  const resolvedListRef = listRef ?? internalListRef;
+  const scrollRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  useEffect(
+    () => () => {
+      if (scrollRetryTimerRef.current)
+        clearTimeout(scrollRetryTimerRef.current);
+    },
+    [],
+  );
+  function handleScrollToIndexFailed(info: {
+    index: number;
+    averageItemLength: number;
+  }) {
+    const list = resolvedListRef.current;
+    if (!list) return;
+    list.scrollToOffset?.({
+      offset: Math.max(0, info.averageItemLength * info.index),
+      animated: false,
+    });
+    if (scrollRetryTimerRef.current) clearTimeout(scrollRetryTimerRef.current);
+    scrollRetryTimerRef.current = setTimeout(() => {
+      try {
+        resolvedListRef.current?.scrollToIndex?.({
+          index: info.index,
+          viewPosition: 0.3,
+          animated: false,
+        });
+      } catch {
+        // Ignore if unmounted or index changed during retry.
+      }
+    }, 120);
+  }
   const tracks = useMemo(
     () => new Map(catalog.map((track) => [track.id, track])),
     [catalog],
@@ -428,14 +473,26 @@ export function HymnList({
     () => new Set(favorites.map((hymn) => hymn.id)),
     [favorites],
   );
-  const playbackRef = useRef({ audio, queue });
+  const playbackRef = useRef({ audio, queue, playbackSource });
   useEffect(() => {
-    playbackRef.current = { audio, queue };
-  }, [audio, queue]);
+    playbackRef.current = { audio, queue, playbackSource };
+  }, [audio, queue, playbackSource]);
   const handlePlay = useCallback((track?: AudioTrack) => {
     if (!track) return;
-    const { audio: currentAudio, queue: currentQueue } = playbackRef.current;
+    const {
+      audio: currentAudio,
+      queue: currentQueue,
+      playbackSource: currentSource,
+    } = playbackRef.current;
     if (currentAudio.track?.id === track.id) currentAudio.toggle();
+    else if (currentSource !== undefined)
+      currentAudio.playQueue(
+        currentQueue,
+        currentQueue.findIndex((item) => item.id === track.id),
+        undefined,
+        undefined,
+        currentSource,
+      );
     else
       currentAudio.playQueue(
         currentQueue,
@@ -443,6 +500,7 @@ export function HymnList({
       );
   }, []);
   const currentId = audio.track?.id;
+  const activeFocusedId = currentId ? undefined : focusedId;
   const playing = audio.playing;
   const renderRow = useCallback(
     (hymn: HymnReference, index: number) => {
@@ -460,9 +518,13 @@ export function HymnList({
         );
       }
       const current = currentId === hymn.id;
+      const focused = activeFocusedId === hymn.id;
+      const prevId = index > 0 ? hymns[index - 1]?.id : undefined;
+      const prevHighlighted =
+        prevId !== undefined &&
+        (currentId === prevId || activeFocusedId === prevId);
       const hideTopBorder =
-        compact &&
-        (current || (index > 0 && currentId === hymns[index - 1]?.id));
+        compact && (current || focused || prevHighlighted);
       return (
         <HymnRow
           key={hymn.id}
@@ -471,6 +533,7 @@ export function HymnList({
           isLast={index === hymns.length - 1}
           track={track}
           current={current}
+          focused={focused}
           playing={current && playing}
           hideTopBorder={hideTopBorder}
           saved={favoriteIds.has(hymn.id)}
@@ -488,6 +551,7 @@ export function HymnList({
       tracks,
       downloadSelection,
       currentId,
+      activeFocusedId,
       playing,
       compact,
       hymns,
@@ -509,10 +573,11 @@ export function HymnList({
     return (
       <FlatList
         {...listProps}
-        ref={listRef}
+        ref={resolvedListRef}
         data={hymns}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        onScrollToIndexFailed={handleScrollToIndexFailed}
         removeClippedSubviews={false}
         initialNumToRender={14}
         maxToRenderPerBatch={10}
